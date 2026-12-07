@@ -5,6 +5,8 @@
 [![CI](https://github.com/sebastianspicker/schrodingers-quant/actions/workflows/ci.yml/badge.svg)](https://github.com/sebastianspicker/schrodingers-quant/actions/workflows/ci.yml)
 [![Demo](https://img.shields.io/badge/demo-GitHub%20Pages-1f4e9c)](https://sebastianspicker.github.io/schrodingers-quant/)
 
+> **Archived research example.** This repository is no longer maintained and is provided "as is", without warranty or support. It addresses the research question of whether a predeclared breakout strategy holds up under an honest backtest and forward test, using Freqtrade on Kraken. **Alternatives:** [Freqtrade](https://www.freqtrade.io/), [Hummingbot](https://hummingbot.org/). See [Alternatives](#alternatives).
+
 Schrödingers Quant is a cryptocurrency trading research project built around
 Freqtrade: one recorded strategy, an offline analysis desk and tools for forward
 paper trading on Kraken. The bot is both trading and not trading until you
@@ -16,8 +18,8 @@ look at the config. Out of the box, it is **not trading**.
 <summary>Status and limitations</summary>
 
 **Exploratory trading research software.** Developed independently alongside
-my main professional work, Schrödingers Quant is a work in progress for
-testing trading strategies and exploring Jev as an optional model filter.
+my main professional work, Schrödingers Quant is an archived research
+example for testing trading strategies and exploring Jev as an optional model filter.
 The tracked setup starts stopped in dry-run mode; Jev currently has only a
 placeholder provider and has not been evaluated with a real model. This is
 a research starting point to inspect and adapt, not a ready-to-use trading
@@ -270,17 +272,22 @@ VPS.
 
 ## Project status
 
-Dry-run only. Nothing has been deployed, funded or traded live. The next step
-is a 14-day soak on a VPS, which also serves as H1's forward paper test. Its
-rules are predeclared in the [forward test protocol](docs/forward-test.md), and
-the successor hypothesis [H2](research/hypotheses/H2.md) is predeclared but has
-not been run. See [status](docs/status.md) for what has been verified and what hasn't.
+Archived research example. It addresses the research question of whether a predeclared breakout strategy holds up under an honest backtest and forward test, using Freqtrade on Kraken. It is no longer maintained and is provided "as is". It ships in dry-run and stopped; nothing was deployed, funded or traded live, and the 14-day forward paper test and the successor hypothesis [H2](research/hypotheses/H2.md) were not run. Nothing here is financial advice. Review and test everything before reuse; responsibility for adapting it lies with you. See [status](docs/status.md) for what was verified and what was not.
 
 ## Contributing and security
 
-Issues and pull requests are welcome; see [CONTRIBUTING](CONTRIBUTING.md).
+This repository is archived and no longer accepts issues or pull requests; see [ARCHIVE.md](ARCHIVE.md). [CONTRIBUTING](CONTRIBUTING.md) records how it was maintained.
 Report vulnerabilities privately as described in [SECURITY](SECURITY.md).
 Never paste API keys, account exports or trade databases into an issue.
+
+## Alternatives
+
+This project is archived. These projects are maintained and cover related ground.
+
+| Project | What it is | Type | Link |
+|---|---|---|---|
+| Freqtrade | Open-source crypto trading bot | open source | [freqtrade.io](https://www.freqtrade.io/) |
+| Hummingbot | Market-making and trading bot framework | open source | [hummingbot.org](https://hummingbot.org/) |
 
 ## License
 
