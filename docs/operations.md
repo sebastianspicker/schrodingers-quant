@@ -26,7 +26,7 @@ machine. For a server, use the runbooks:
 | `make test` | The unit tests (`uv run --locked pytest`); needs only uv, no Docker |
 | `make check` | `make test`, then Ruff lint and format check, shellcheck, Compose syntax with both overlay examples |
 | `make stats` | Rebuilds `research/experiments/H1/statistics.json` from the recorded equity curves (fixed seed); needs only uv, no Docker. A test fails if the tracked file drifts from a fresh build |
-| `make physics` | Rebuilds `research/experiments/H1/physics.json` in place (about eight minutes); needs only uv, no Docker. Last digits can differ on another platform; `ARGS="--out build/physics.json"` writes elsewhere ([physics](physics.md#rebuilding-physicsjson)) |
+| `make physics` | Rebuilds `research/experiments/H1/physics.json` in place (about eight minutes); needs only uv, no Docker; pass `ARGS="--candles <candles.csv.gz> --ledger <ledger.json>"`. Last digits can differ on another platform; add `--out build/physics.json` to write elsewhere ([physics](physics.md#rebuilding-physicsjson)) |
 | `make desk` | Offline trader report in `build/desk/` from the recorded curves, statistics and physics; needs only uv ([trader workflow](trader-workflow.md)) |
 | `make validate` | Tracked `config/base.json` alone: invariants and strategy load |
 | `make validate-local` | Also base + `config/local/vps.json` + `config/local/secrets.json`, each if present |

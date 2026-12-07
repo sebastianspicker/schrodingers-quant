@@ -238,9 +238,9 @@ held-out strategy evaluation.
 Added after the statistical assessment, without changing any figure above;
 decided in [ADR-0008](../../../docs/adr/0008-physics-informed-nulls.md),
 explained in [docs/physics.md](../../../docs/physics.md), full output in
-[physics.json](physics.json) (`make physics`, no Docker). H1's rules are
+[physics.json](physics.json) (`make physics` with a candle file and ledger, no Docker). H1's rules are
 replayed by `sq.research.breakout`, which reproduces every trade in this record
-on the tracked proxy candles (`research/data/`). The null set was fixed before
+on the Binance BTC/EUR 4h proxy candles. The null set was fixed before
 the shares were computed.
 
 Held-out period, base costs, 1,000 paths per null (schema 3):

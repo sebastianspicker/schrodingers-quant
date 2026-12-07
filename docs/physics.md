@@ -9,8 +9,9 @@ are unchanged.
 
 ## Rebuilding physics.json
 
-`make physics` needs uv but not Docker, takes about eight minutes, and
-**rewrites the tracked** `research/experiments/H1/physics.json` in place.
+`make physics` needs uv but not Docker, takes about eight minutes, needs a
+Binance BTC/EUR 4h candle file (gzip CSV with `date,open,high,low,close,volume`)
+and a research-trials ledger, and **rewrites the tracked** `research/experiments/H1/physics.json` in place.
 On macOS, where the tracked file was built, a rebuild has been byte-identical,
 so `git diff` stays empty. On another operating system, CPU or numpy build the
 fitted parameters and Monte Carlo shares can differ in their last digits, so
@@ -20,7 +21,7 @@ larger ones. To compare without touching the tracked file, write elsewhere:
 
 ```sh
 mkdir -p build
-make physics ARGS="--out build/physics.json"
+make physics ARGS="--candles <candles.csv.gz> --ledger <ledger.json> --out build/physics.json"
 ```
 
 `--null-trials`, `--calibration-trials` and `--first-passage-trials` (at least

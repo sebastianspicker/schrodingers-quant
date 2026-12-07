@@ -120,6 +120,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "physics", help="Physics-informed assessment of the recorded experiment (no image needed)"
     )
     physics_parser.add_argument("--experiment", type=Path, default=default_experiment_dir())
+    physics_parser.add_argument(
+        "--candles", type=Path, required=True, help="Gzip CSV of Binance BTC/EUR 4h candles"
+    )
+    physics_parser.add_argument(
+        "--ledger", type=Path, required=True, help="Research-trials ledger JSON"
+    )
     physics_parser.add_argument("--out", type=Path, help="Output path (default: physics.json)")
     physics_parser.add_argument("--null-trials", type=trial_count, default=None)
     physics_parser.add_argument("--calibration-trials", type=trial_count, default=None)
@@ -169,7 +175,7 @@ def write_offline(args: argparse.Namespace) -> None:
         )
         if value is not None
     }
-    physics.write_physics(args.experiment, args.out, **overrides)
+    physics.write_physics(args.experiment, args.candles, args.ledger, args.out, **overrides)
 
 
 def default_experiment_dir() -> Path:

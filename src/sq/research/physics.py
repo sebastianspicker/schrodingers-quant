@@ -1,8 +1,8 @@
 """Build `physics.json`: the physics-informed assessment of a recorded experiment.
 
-`make physics` writes `research/experiments/H1/physics.json` from the tracked
-proxy candles (`research/data/`), the recorded daily curves
-(`equity-curves.json`) and the research-trials ledger (`research/ledger.json`).
+`make physics` writes `research/experiments/H1/physics.json` from the proxy
+candles (a candle file passed with `--candles`), the recorded daily curves
+(`equity-curves.json`) and the research-trials ledger (passed with `--ledger`).
 Everything runs on a workstation without Docker; the Monte Carlo sections take
 a few minutes. Sections, and the module behind each:
 
@@ -53,8 +53,6 @@ DEFAULT_FIRST_PASSAGE_TRIALS = 20000
 PREFIX_TRIALS = 25
 NULL_RUNS = ("heldout-base", "validation-base", "train-base")
 ALL_SECTIONS = ("stylized", "nulls", "calibration", "first_passage", "growth", "ledger")
-REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_LEDGER = REPO_ROOT / "research" / "ledger.json"
 
 METHOD = {
     "stylized_facts": "Log returns of 4h closes; Hill tails, DFA-1 and order-4 permutation "
@@ -167,9 +165,9 @@ def build_physics(
 
 def write_physics(
     experiment: Path,
+    candles_path: Path,
+    ledger_path: Path,
     out: Path | None = None,
-    candles_path: Path = proxy_data.DEFAULT_PATH,
-    ledger_path: Path = DEFAULT_LEDGER,
     **kwargs,
 ) -> Path:
     curves_path = experiment / "equity-curves.json"
@@ -185,7 +183,6 @@ def write_physics(
             f"{curves_path}: physics needs the runs {', '.join(NULL_RUNS)}; "
             f"missing {', '.join(missing)}"
         )
-    proxy_data.verify_manifest(candles_path)
     candles = proxy_data.load_candles(candles_path)
     document = build_physics(
         curves,

@@ -45,7 +45,7 @@ when each result was obtained. For how the system is built, see
 | Runtime | Freqtrade 2026.8, pinned by image digest in `compose.yaml`; config in layers (base → VPS → live → secrets) |
 | Strategies | `H1ChannelBreakout` (tracked, dry-run, frozen); `H1JevShadow` (modes off, shadow and filter) |
 | Research | One pipeline (`make research ARGS=…`): Binance proxy data validated against Kraken, data manifest, bias checks, fixed-stake backtests, marked-to-market metrics with provenance, [H1 record](../research/experiments/H1/record.md); a statistical assessment of the record (`statistics.json`, rebuilt by `make stats`, no Docker) |
-| Physics | `make physics` (no Docker, about 8 minutes): stylized facts, surrogate and fitted-model nulls, forward-protocol calibration, first-passage check, growth/Kelly, trials ledger (`research/ledger.json`); `physics.json` drift-tested by prefix hashes; a pure H1 replay verified against all 41 recorded trades (`tests/test_breakout.py`) |
+| Physics | `make physics` (no Docker, about 8 minutes): stylized facts, surrogate and fitted-model nulls, forward-protocol calibration, first-passage check, growth/Kelly, trials ledger (`--ledger`); `physics.json` drift-tested by prefix hashes; a pure H1 replay verified against all 41 recorded trades (`tests/test_breakout.py`) |
 | Hypotheses | H1 (GO marginal, frozen); [H2](../research/hypotheses/H2.md) (predeclared 2026-10-08, not run) |
 | Operations | Health ping to a dead-man's switch; backup of every trade database and the Jev records (plaintext secret staging is removed even when restic fails); restore of a named database that leaves the bot stopped; image pruning; hardened systemd units, including a daily forward report timer (04:15 UTC, after the backup); [Debian 13 runbook](../ops/README.md); soak checklist |
 | Live tooling | Read-only public preflight plus an account-required live-pilot target; bounded account-wide reconciliation that fails on incomplete history; a read-only forward report (`sq.live.forward`, `make forward-report`) that checks the [forward test](forward-test.md) criteria; credential-free `config/live.json`; secrets validation for deployable overlays |
@@ -55,7 +55,7 @@ when each result was obtained. For how the system is built, see
 
 ## Physics-informed assessment (2026-10-08)
 
-[ADR-0008](adr/0008-physics-informed-nulls.md) adds a tracked copy of the
+[ADR-0008](adr/0008-physics-informed-nulls.md) adds a loader for user-supplied
 proxy candles, a verified pure replay of H1, the predeclared null set, the
 forward-protocol calibration, growth and Kelly figures, the research-trials
 ledger and the demo section "Market structure and null models". The desk

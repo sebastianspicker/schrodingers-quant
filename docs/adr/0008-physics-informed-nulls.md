@@ -7,7 +7,7 @@ workstation workbench). H1's rules, trades and verdict are unchanged; the record
 ## In short
 
 - The record gains a third assessment file, `physics.json`, built by
-  `make physics` without Docker from a tracked copy of the proxy candles.
+  `make physics` without Docker from a Binance BTC/EUR 4h candle file supplied by the user.
   It contains the stylized facts of the market, H1 replayed on surrogate and
   simulated markets that preserve selected constraints, the forward
   protocol's model-conditioned GO rates, a first-passage check of the
@@ -55,11 +55,11 @@ deliberately not used.
 
 ## Decision
 
-1. **Tracked proxy candles.** `research/data/binance-BTC_EUR-4h.csv.gz` holds
-   the Binance BTC/EUR 4h history (2020-01-03 to 2026-09-24, 14,736 rows, one
-   maintenance gap) with provenance and hash in `research/data/manifest.json`.
+1. **Proxy candles.** `make physics` reads a gzip CSV of the Binance BTC/EUR
+   4h history (the recorded run used 2020-01-03 to 2026-09-24, 14,736 rows, one
+   maintenance gap) that the user passes with `--candles`.
    The record's pinned `research/data-manifest.json` is left byte-identical
-   because the H1 result files carry its SHA-256. The tracked copy is
+   because the H1 result files carry its SHA-256. The history is
    the same proxy ADR-0002 validated against Kraken; the last decimals of a
    few candles differ from the feather the container downloaded, and
    `tests/test_breakout.py` bounds the effect (every trade's dates and exit
@@ -97,7 +97,7 @@ deliberately not used.
 5. **Stylized facts, first passage, growth, ledger** are recorded as
    diagnostics (`sq.research.stylized`, `nulls.first_passage_check`,
    `sq.research.growth`, `sq.research.ledger`). The desk report gains a
-   growth block. `research/ledger.json` lists every evaluation of a rule on
+   growth block. The ledger file (passed with `--ledger`) lists every evaluation of a rule on
    recorded data and is appended, never edited, when a new one happens.
 6. **Reproducibility and drift.** Fixed seed, legacy `RandomState` streams,
    one stream per model. Each Monte Carlo section records its first 25

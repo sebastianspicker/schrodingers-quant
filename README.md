@@ -185,7 +185,7 @@ The page also works on a phone and follows your system's dark mode.
   selected features of those facts, the forward protocol's model-conditioned GO rates under
   such markets, the stop as a first-passage problem, time-average growth and
   Kelly sizing, and a ledger of every evaluation of a rule on recorded data with
-  the deflated Sharpe ratio. Rebuilt by `make physics` without Docker and shown on the demo
+  the deflated Sharpe ratio. Rebuilt by `make physics` (with your own candle file and ledger) without Docker and shown on the demo
   page ([ADR-0008](docs/adr/0008-physics-informed-nulls.md),
   [physics](docs/physics.md)). None of it is evidence of an edge; it sharpens
   the test.
@@ -261,7 +261,6 @@ pairs. Other exchanges need changes there and a fresh preflight run.
 | `user_data/strategies/` | `H1ChannelBreakout` (frozen), `H1JevShadow` (optional model filter) |
 | `src/sq/` | Project package: config validation, read-only live tools (including the forward report), Jev worker, research pipeline, analysis and statistics |
 | `tests/` | Unit tests of the research, live-tooling and ops logic; no Docker needed (`make test`) |
-| `research/data/`, `research/ledger.json` | Tracked proxy candles (with their own manifest) for workstation research, and the research-trials ledger (ADR-0008) |
 | `research/` | Hypotheses (H1, and the predeclared successor H2), research configs, experiment records, research-only strategies |
 | `ops/` | Host side: health ping, backup and restore, retention, systemd units, runbooks |
 | `pages/` | The GitHub Pages demo and its screenshots |

@@ -8,15 +8,16 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import synthetic_proxy_candles
 
-from sq.research import breakout, h1, nulls, proxy_data
+from sq.research import breakout, h1, nulls
 
 HELDOUT = (pd.Timestamp(h1.HELDOUT_START, tz="UTC"), pd.Timestamp(h1.HELDOUT_END, tz="UTC"))
 
 
 @pytest.fixture(scope="module")
 def candles() -> pd.DataFrame:
-    return proxy_data.load_candles()
+    return synthetic_proxy_candles()
 
 
 def _acf(x: np.ndarray, lag: int) -> float:

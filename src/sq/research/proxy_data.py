@@ -1,12 +1,9 @@
-"""The tracked proxy candle history for workstation research (no Docker).
+"""Loader for a Binance BTC/EUR 4h candle file (workstation research, no Docker).
 
-`research/data/binance-BTC_EUR-4h.csv.gz` holds the same Binance BTC/EUR 4h
-history the research container downloads (ADR-0002: Binance is the proxy for
-Kraken, validated by `proxy_check`), as a compressed CSV so that the
-physics-informed null models and their drift test can run anywhere.
-`research/data/manifest.json` records its provenance and hash; the record's
-pinned `research/data-manifest.json` is left untouched because the H1 result
-files carry its SHA-256.
+The candle file is a gzip-compressed CSV with the columns of
+`sq.live.candles.COLUMNS` (`date` as `%Y-%m-%dT%H:%M:%SZ`); the user supplies
+its path (ADR-0002: Binance is the proxy for Kraken, validated by
+`proxy_check`).
 
 The file is validated on load with the same rules as the forward candle
 archive, except that one known gap (Binance maintenance, 2020-02-19) is
@@ -14,36 +11,20 @@ tolerated because Freqtrade's backtest ran over the same rows.
 """
 
 import gzip
-import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from sq.live.candles import COLUMNS, CandleError
-from sq.research import provenance
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_PATH = REPO_ROOT / "research" / "data" / "binance-BTC_EUR-4h.csv.gz"
-MANIFEST_PATH = REPO_ROOT / "research" / "data" / "manifest.json"
 STEP = pd.Timedelta("4h")
 KNOWN_GAPS = {pd.Timestamp("2020-02-19T16:00:00Z")}
 
 
-def verify_manifest(path: Path = DEFAULT_PATH, manifest_path: Path = MANIFEST_PATH) -> None:
-    """Raise ValueError unless the candle file's SHA-256 is the one the manifest records."""
-    entries = json.loads(manifest_path.read_text()).get("entries", [])
-    entry = next((e for e in entries if e.get("file") == path.name), None)
-    if entry is None:
-        raise ValueError(f"{path.name}: not listed in {manifest_path.name}")
-    actual = provenance.sha256_file(path)
-    if actual != entry["sha256"]:
-        raise ValueError(
-            f"{path.name}: SHA-256 {actual} does not match {manifest_path.name} ({entry['sha256']})"
-        )
-
-
-def load_candles(path: Path = DEFAULT_PATH) -> pd.DataFrame:
+def load_candles(path: Path) -> pd.DataFrame:
+    if not Path(path).is_file():
+        raise FileNotFoundError(f"candle file not found: {path} (pass a gzip CSV of 4h candles)")
     with gzip.open(path, "rt") as handle:
         candles = pd.read_csv(handle)
     if not set(COLUMNS).issubset(candles.columns):

@@ -4,9 +4,8 @@ import math
 
 import numpy as np
 import pytest
+from conftest import synthetic_proxy_candles
 
-from sq.research import h1
-from sq.research.proxy_data import load_candles
 from sq.research.stylized import (
     acf,
     dfa,
@@ -114,12 +113,12 @@ def _leaves(v):
         yield v
 
 
-def test_stylized_facts_on_tracked_candles() -> None:
-    candles = load_candles()
+def test_stylized_facts_on_candles() -> None:
+    candles = synthetic_proxy_candles()
     periods = {
-        "train": (h1.TRAIN_START, "2023-01-01"),
-        "validation": ("2023-01-01", "2024-07-01"),
-        "heldout": ("2024-07-01", "2026-09-20"),
+        "train": ("2023-01-01", "2024-01-01"),
+        "validation": ("2024-01-01", "2024-09-01"),
+        "heldout": ("2024-09-01", "2025-09-20"),
     }
     first = stylized_facts(candles, periods)
     assert list(first) == ["train", "validation", "heldout", "full"]

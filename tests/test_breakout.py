@@ -1,19 +1,21 @@
 """The pure H1 simulator must reproduce the recorded Freqtrade trades.
 
 This is the licence for every null model built on `sq.research.breakout`: if
-the replay of H1's rules on the tracked proxy candles does not give the
+the replay of H1's rules on the proxy candles does not give the
 recorded trades, nothing computed from synthetic paths means anything.
 """
 
 import hashlib
 import json
+import os
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import REPO_ROOT
+from conftest import REPO_ROOT, synthetic_proxy_candles
 
-from sq.research import breakout, provenance, proxy_data
+from sq.research import breakout, proxy_data
 
 RECORD = REPO_ROOT / "research" / "experiments" / "H1" / "equity-curves.json"
 FEES = {"base": 0.005, "stress": 0.01}
@@ -21,7 +23,11 @@ FEES = {"base": 0.005, "stress": 0.01}
 
 @pytest.fixture(scope="module")
 def candles() -> pd.DataFrame:
-    return proxy_data.load_candles()
+    """The Binance BTC/EUR 4h history the record was built from, supplied by the user."""
+    path = os.environ.get("SQ_PROXY_CANDLES")
+    if not path:
+        pytest.skip("set SQ_PROXY_CANDLES to the gzip CSV of Binance BTC/EUR 4h candles")
+    return proxy_data.load_candles(Path(path))
 
 
 @pytest.fixture(scope="module")
@@ -35,20 +41,26 @@ def test_proxy_candles_match_manifest(candles):
     assert len(candles) == entry["row_count"]
     assert candles["date"].iloc[0].isoformat() == entry["first_candle"]
     assert candles["date"].iloc[-1].isoformat() == entry["last_candle"]
-    tracked = json.loads(proxy_data.MANIFEST_PATH.read_text())["entries"][0]
-    assert tracked["file"] == "binance-BTC_EUR-4h.csv.gz"
-    assert tracked["sha256"] == provenance.sha256_file(proxy_data.DEFAULT_PATH)
-    assert (tracked["row_count"], tracked["first_candle"], tracked["last_candle"]) == (
-        entry["row_count"],
-        entry["first_candle"],
-        entry["last_candle"],
-    )
-    # The record's pinned manifest is byte-identical to what the H1 result files hash.
+
+
+def test_pinned_manifest_is_the_one_the_record_hashes():
     pinned = hashlib.sha256(
         (REPO_ROOT / "research" / "data-manifest.json").read_bytes()
     ).hexdigest()
     record = (REPO_ROOT / "research" / "experiments" / "H1" / "record.md").read_text()
     assert pinned[:12] in record
+
+
+def test_load_candles_reads_gzip_csv_and_names_missing_file(tmp_path):
+    frame = synthetic_proxy_candles(300)
+    path = tmp_path / "candles.csv.gz"
+    out = frame.assign(date=frame["date"].dt.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    out.to_csv(path, index=False, compression="gzip")
+    loaded = proxy_data.load_candles(path)
+    assert len(loaded) == 300
+    assert loaded["close"].to_numpy() == pytest.approx(frame["close"].to_numpy())
+    with pytest.raises(FileNotFoundError, match="candle file not found"):
+        proxy_data.load_candles(tmp_path / "missing.csv.gz")
 
 
 @pytest.mark.parametrize(

@@ -24,15 +24,8 @@ This directory holds research records and inputs, no code. The code lives in
   (`record.md`, `*.json`); raw Freqtrade export data stays in the ignored
   `user_data/backtest_results/`. `experiments/H2/` holds H2's record, which
   says it has not been run yet.
-- `data-manifest.json`: provenance of the proxy OHLCV data (ADR-0002), including
-  the tracked copy below.
-- `data/`: `binance-BTC_EUR-4h.csv.gz`, the same Binance 4h history the research
-  container downloads, tracked so that `make physics` and its drift test run on
-  any machine without Docker, with its own `data/manifest.json` (ADR-0008); the
-  pinned `data-manifest.json` above is untouched because the H1 result files
-  hash it.
-- `ledger.json`: every evaluation of a rule on recorded data, in order, and
-  whether it counts as a trial for the deflated Sharpe ratio (ADR-0008).
+- `data-manifest.json`: provenance of the proxy OHLCV data (ADR-0002); the H1
+  result files hash it.
 Every research command is `make research ARGS="<subcommand>"`, which runs
 `python -m sq.research <subcommand>` in the `research` Compose service (no
 argument lists the subcommands). That service uses the pinned image and mounts
@@ -54,9 +47,13 @@ unit test fails if the tracked file drifts from a fresh build
 stylized facts of the market, H1 replayed on surrogate and simulated markets
 with specified constraints, the forward protocol's model-conditioned GO rates, a
 first-passage check of the stop, growth and Kelly figures, and the trials
-ledger. `make physics` rebuilds it in place from `data/` and the recorded curves
-without Docker (about eight minutes); a unit test rebuilds the cheap sections and
-a fixed prefix of every Monte Carlo section and fails if the tracked file drifts.
+ledger. `make physics ARGS="--candles <candles.csv.gz> --ledger <ledger.json>"`
+rebuilds it in place from a Binance BTC/EUR 4h candle file you supply (gzip CSV
+with `date,open,high,low,close,volume`), a research-trials ledger (ADR-0008) and
+the recorded curves without Docker (about eight minutes). The drift test in
+`tests/test_physics.py` rebuilds the cheap sections and a fixed prefix of every
+Monte Carlo section when `SQ_PROXY_CANDLES` and `SQ_LEDGER` point at those two
+files, and fails if the tracked file drifts.
 Another platform can change the last digits; see
 [rebuilding physics.json](../docs/physics.md#rebuilding-physicsjson) for a
 non-destructive `--out` run.

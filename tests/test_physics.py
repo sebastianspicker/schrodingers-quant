@@ -9,7 +9,9 @@ the seed and methods remain exact.
 
 import hashlib
 import json
+import os
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 from conftest import REPO_ROOT
@@ -68,13 +70,17 @@ def recorded() -> dict:
 
 @pytest.fixture(scope="module")
 def inputs() -> dict:
+    """Needs the user's candle file and the research-trials ledger the record was built from."""
+    candles_path, ledger_path = os.environ.get("SQ_PROXY_CANDLES"), os.environ.get("SQ_LEDGER")
+    if not (candles_path and ledger_path):
+        pytest.skip("set SQ_PROXY_CANDLES and SQ_LEDGER to rebuild the recorded physics.json")
     raw = (H1 / "equity-curves.json").read_bytes()
     return {
         "curves": json.loads(raw),
         "curves_sha256": hashlib.sha256(raw).hexdigest(),
-        "candles": proxy_data.load_candles(),
-        "candles_sha256": provenance.sha256_file(proxy_data.DEFAULT_PATH),
-        "ledger": ledger.load_ledger(physics.DEFAULT_LEDGER),
+        "candles": proxy_data.load_candles(Path(candles_path)),
+        "candles_sha256": provenance.sha256_file(Path(candles_path)),
+        "ledger": ledger.load_ledger(ledger_path),
     }
 
 

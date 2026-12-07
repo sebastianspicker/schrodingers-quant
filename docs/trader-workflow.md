@@ -33,7 +33,7 @@ it reads, also without Docker:
 Both rewrite the tracked file in place. `make stats` reproduces it exactly;
 `make physics` can differ in the last digits on another platform, so read
 [rebuilding physics.json](physics.md#rebuilding-physicsjson) first or write
-elsewhere (`mkdir -p build`, then `make physics ARGS="--out build/physics.json"`).
+elsewhere (`mkdir -p build`, then `make physics ARGS="--candles <candles.csv.gz> --ledger <ledger.json> --out build/physics.json"`).
 The desk refuses
 a `statistics.json` or `physics.json` built from different curves.
 

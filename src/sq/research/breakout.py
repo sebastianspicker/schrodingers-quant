@@ -6,7 +6,7 @@ is impossible through Freqtrade's backtester on a workstation without Docker.
 This module replays the frozen H1 rules as Freqtrade's backtester executes
 them, and `tests/test_breakout.py` asserts that it reproduces every recorded
 H1 trade (open, close, return) and the recorded marked-to-market figures on
-the tracked proxy candles. If that test fails, the simulator may not be used
+the proxy candles. If that test fails, the simulator may not be used
 for a null model.
 
 Semantics replicated from Freqtrade backtesting (fixed stake, one position):

@@ -19,6 +19,7 @@ import sys
 import types
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -76,6 +77,30 @@ def make_candles(
         }
     )
     return frame
+
+
+def synthetic_proxy_candles(
+    n: int = 6000, start: str = "2023-01-01", seed: int = 3
+) -> pd.DataFrame:
+    """Deterministic 4h OHLCV random walk (heavy-ish tails) standing in for real history."""
+    rng = np.random.RandomState(seed)
+    log_vol = np.zeros(n)  # persistent log-volatility gives the clustering real returns show
+    shocks = rng.normal(0, 0.1, n)
+    for i in range(1, n):
+        log_vol[i] = 0.98 * log_vol[i - 1] + shocks[i]
+    close = 20000.0 * np.exp(np.cumsum(rng.standard_t(5, n) * 0.006 * np.exp(log_vol)))
+    open_ = np.r_[close[0], close[:-1]]
+    wick = np.abs(rng.normal(0, 0.003, (2, n)))
+    return pd.DataFrame(
+        {
+            "date": pd.date_range(start, periods=n, freq="4h", tz="UTC"),
+            "open": open_,
+            "high": np.maximum(open_, close) * (1 + wick[0]),
+            "low": np.minimum(open_, close) * (1 - wick[1]),
+            "close": close,
+            "volume": 1.0,
+        }
+    )
 
 
 @pytest.fixture
