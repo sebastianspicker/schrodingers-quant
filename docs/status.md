@@ -24,8 +24,9 @@ when each result was obtained. For how the system is built, see
   predeclared criteria ([forward test](forward-test.md)). None of this is
   deployed yet.
 - **The record carries a physics-informed assessment.** Schema 3 implements
-  all three configured protections and corrects protection boundaries, excludes post-F3 trades from completion, adds a
-  Brownian-bridge check and corrects volatility drag. Fitted-model GO shares
+  all three configured protections and corrects protection boundaries, excludes
+  post-F3 trades from completion, adds a Brownian-bridge check and corrects
+  volatility drag. Fitted-model GO shares
   are descriptive and model-conditioned. The ledger's incomplete,
   cross-period inputs leave deflated Sharpe unavailable
   ([ADR-0008](adr/0008-physics-informed-nulls.md), [physics](physics.md)).
@@ -80,6 +81,8 @@ incident persistence. A real VPS soak remains pending.
 
 ## Verified
 
+What has actually been run and checked, newest first:
+
 - **Local maintenance (2026-11-01).** `make ci` passes: unit tests, Ruff,
   shellcheck, Compose variants, base/live/VPS configuration loads and the
   pinned-image strategy, ORM, forward-report and Jev contracts. The worker
@@ -88,7 +91,6 @@ incident persistence. A real VPS soak remains pending.
   covered. The static demo builds locally. CI runs automatically for Dependabot
   PRs or by manual dispatch; Pages publication is manual on `main`. These
   checks do not establish model quality, exchange execution or VPS readiness.
-
 - **Workbench v2 (2026-10-08).** Expanded local unit suite, Ruff, shellcheck,
   Compose variants and base/live/VPS configuration loads pass. OrbStack was
   started and the pinned-image integration check passes against the actual
@@ -99,9 +101,6 @@ incident persistence. A real VPS soak remains pending.
   evidence and prevent a missing window start from bypassing an existing manifest.
   `make ci` passes with 292 tests, including these regressions and the pinned-image
   integration check.
-
-What has actually been run and checked, newest first:
-
 - **Evidence standard (2026-10-08, local, no Docker).** `uv run --locked
   pytest` passes; ruff passes; `make stats` rebuilt `statistics.json` and
   reproduced the record's figures (t = 0.73, K2 margin 0.94 points, exposure

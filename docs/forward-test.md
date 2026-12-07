@@ -38,16 +38,22 @@ or research container runs on the VPS. The normal SQLite backup includes it.
 
 The report rejects gaps, invalid OHLCV, conflicting duplicate/revised candles,
 and a last closed mark older than one additional 4h publication interval.
-A revised historical candle needs investigation; it is not overwritten. A
-candle is archived (and from then on immutable) only once it closed at least
+A revised historical candle needs investigation; it is not overwritten.
+
+A candle is archived (and from then on immutable) only once it closed at least
 one further 4h interval ago; the report still uses the newest closed candle,
 and a later run archives it, so an exchange revising a bar shortly after its
-close is not mistaken for a revision of history. A
-complete, validated Kraken history can be supplied using `--candles <feather
-or ccxt-row JSON>`. Add `--archive <runtime/market-data.sqlite>` to merge that
-import deliberately. `--candles` alone does not modify the archive. Imports
-must reach the current closed-candle horizon too. Do not mix proxy data into
-Kraken forward evidence. Archive paths must differ from the trade database.
+close is not mistaken for a revision of history.
+
+Importing history:
+
+- A complete, validated Kraken history can be supplied using `--candles <feather
+or ccxt-row JSON>`.
+- Add `--archive <runtime/market-data.sqlite>` to merge that import
+  deliberately. `--candles` alone does not modify the archive.
+- Imports must reach the current closed-candle horizon too.
+- Do not mix proxy data into Kraken forward evidence.
+- Archive paths must differ from the trade database.
 
 The full window and indicator warmup must remain available. A short history
 cannot silently turn the experiment into a rolling window or hide an earlier

@@ -91,14 +91,21 @@ trade returns. These diagnostics help assess whether the experiment deserves
 time and capital; they do not establish an edge. See the
 [trader workflow](docs/trader-workflow.md).
 
-Forward protocol v2 now uses an incremental SQLite candle archive, actual
-filled-order timestamps, separate fixed-stake/account returns, full-history H2
-sizing and implemented P1/P2 gates. Daily reports preserve STOP incidents and
-reject changed window contracts. The Compose `tools` service is bounded to one
-CPU and 512 MiB; local `make` targets such as `make physics` (peak about 0.5 GB
-RAM) and `make desk` run unbounded on the host. Research stays on the
-workstation. [ADR-0007](docs/adr/0007-trader-workbench.md)
-records the corrected contracts and limits.
+Forward protocol v2 now has:
+
+- an incremental SQLite candle archive;
+- actual filled-order timestamps;
+- separate fixed-stake and account returns;
+- full-history H2 sizing;
+- implemented P1/P2 gates.
+
+Daily reports preserve STOP incidents and reject changed window contracts.
+
+The Compose `tools` service is bounded to one CPU and 512 MiB; local `make`
+targets such as `make physics` (peak about 0.5 GB RAM) and `make desk` run
+unbounded on the host. Research stays on the workstation.
+[ADR-0007](docs/adr/0007-trader-workbench.md) records the corrected contracts
+and limits.
 
 ## Screenshot tour
 

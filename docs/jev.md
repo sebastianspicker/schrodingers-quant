@@ -139,23 +139,29 @@ once per `candidate_id`, ever:
 {"candidate_id": "<sha256 hex>", "input": {"...": "the exact candidate payload sent"}, "input_timestamp": "2026-09-24T12:00:03.123456+00:00", "model": "null", "model_version": "v0", "prompt_version": "sha256:<hex prefix>", "decision": "abstain", "rationale": "...", "confidence": null, "requested_at": "2026-09-24T12:05:00+00:00", "available_at": "2026-09-24T12:05:00.010000+00:00", "latency_ms": 10.0, "error": null}
 ```
 
-`decision` is one of `approve`, `reject` or `abstain`. A provider answer outside that set is recorded as `abstain` with
-`error: "InvalidDecision"`. `confidence`, if
+`decision` is one of `approve`, `reject` or `abstain`. `confidence`, if
 present, is the provider's own confidence in its decision, **not** a calibrated
-probability of trade profit. A provider exception or timeout is recorded as
-`decision: "abstain"` with `error` set to the exception's class name (or
-`"TimeoutError"`). A late provider call cannot hold up the worker loop, and at
-most one late call per provider remains in flight; a real provider must also
-set its own network timeout so that discarded call releases its resources. The
-worker does not die on bad input: a candidate line that is not a JSON object
-is logged and skipped. Providers must return an `Assessment` with string
-rationale, model and model version, and numeric or absent confidence (booleans
-are not confidence values). Malformed fields become an `abstain` with
-`error: "InvalidAssessment"`; confidence has no assumed probability range.
-Provider output that cannot be written as finite JSON becomes an
-`abstain` with `error: "UnserialisableAssessment"`, and an unexpected failure in
-one polling pass is logged and retried on the next one. It never silently drops
-a candidate that has an id.
+probability of trade profit.
+
+How the worker handles bad provider output and failures:
+
+- A provider answer outside that set is recorded as `abstain` with
+  `error: "InvalidDecision"`.
+- A provider exception or timeout is recorded as `decision: "abstain"` with
+  `error` set to the exception's class name (or `"TimeoutError"`).
+- A late provider call cannot hold up the worker loop, and at most one late call
+  per provider remains in flight; a real provider must also set its own network
+  timeout so that discarded call releases its resources.
+- Providers must return an `Assessment` with string rationale, model and model
+  version, and numeric or absent confidence (booleans are not confidence
+  values). Malformed fields become an `abstain` with
+  `error: "InvalidAssessment"`; confidence has no assumed probability range.
+- Provider output that cannot be written as finite JSON becomes an `abstain` with
+  `error: "UnserialisableAssessment"`.
+- The worker does not die on bad input: a candidate line that is not a JSON
+  object is logged and skipped. An unexpected failure in one polling pass is
+  logged and retried on the next one. It never silently drops a candidate that
+  has an id.
 
 **`worker_cursor.txt`** stores a byte offset into `candidates.jsonl`, so a
 restarted worker resumes without rescanning the whole file. If the
@@ -165,6 +171,7 @@ assessment are not queried again. If `<dir>` is not writable by the container
 user (for example a root-owned bind mount), the worker logs one error naming the
 directory and exits; fix the ownership and restart. Neither file is rotated:
 delete or archive them by hand when they grow large, with the worker stopped.
+
 **`worker.lock`** guarantees a single worker instance: the running worker holds
 an exclusive `flock` on it. The file is never deleted, so its presence does not
 mean a worker is running; the kernel releases the lock when the process ends,
