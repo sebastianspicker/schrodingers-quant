@@ -10,7 +10,7 @@
   "bootstrap_trades": "percentile bootstrap of the per-trade returns",
   "bootstrap_sharpe": "circular block bootstrap of daily returns",
   "random_timing": "the run's own trade durations (whole days) placed at random, non-overlapping, in the period; fee per side on each trade; marked daily",
-  "constant_exposure": "the run's average exposure held in the asset every day, rebalanced daily without rebalancing cost, base fee on the exposed part at start and end (base fee for every run, like the buy-and-hold comparator)",
+  "constant_exposure": "the run's average exposure held in the asset every day, rebalanced daily without rebalancing cost, the run's own fee per side on the exposed part at start and end (buy-and-hold always pays the base fee)",
   "drawdown_comparisons": "benchmark drawdowns are on daily marks and are compared with the strategy's daily-mark drawdown (max_drawdown_pct_daily), not the 4h record",
   "seed": 20260924
  },

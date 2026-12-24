@@ -12,17 +12,30 @@ are unchanged.
 `make physics` needs uv but not Docker, takes about eight minutes, needs a
 Binance BTC/EUR 4h candle file (gzip CSV with `date,open,high,low,close,volume`)
 and a research-trials ledger, and **rewrites the tracked** `research/experiments/H1/physics.json` in place.
-On macOS, where the tracked file was built, a rebuild has been byte-identical,
-so `git diff` stays empty. On another operating system, CPU or numpy build the
+The original two files are not published, so a clean clone can't rebuild the
+tracked file; with other inputs the figures differ, so write those elsewhere
+with `--out`. With the original inputs, on macOS, where the tracked file was
+built, a rebuild has been byte-identical, so `git diff` stays empty. On another operating system, CPU or numpy build the
 fitted parameters and Monte Carlo shares can differ in their last digits, so
-`git diff` shows small numeric changes. `make test` accepts differences within
-the bounds of [ADR-0008](adr/0008-physics-informed-nulls.md) §6 and fails on
-larger ones. To compare without touching the tracked file, write elsewhere:
+`git diff` shows small numeric changes. When
+`SQ_PROXY_CANDLES` and `SQ_LEDGER` point at the two files, `make test` accepts
+differences within the bounds of [ADR-0008](adr/0008-physics-informed-nulls.md)
+§6 and fails on larger ones; without them, as in CI, these checks are skipped. To compare without touching the tracked file, write elsewhere:
 
 ```sh
 mkdir -p build
 make physics ARGS="--candles <candles.csv.gz> --ledger <ledger.json> --out build/physics.json"
 ```
+
+The inputs' formats:
+
+- **Candles:** `date` as `%Y-%m-%dT%H:%M:%SZ` (candle open, UTC), aligned to 4h,
+  increasing and without gaps; the one accepted gap is Binance's maintenance
+  on 2020-02-19.
+- **Ledger:** a JSON object with `schema_version` 1, `as_of` (ISO date) and
+  `entries`. Each entry has `id`, `date`, `kind`, `description`, `period`,
+  `sharpe_annualised` (number or `null`) and `counted` (true or false).
+  `sq.research.ledger` checks the file and names the first problem.
 
 `--null-trials`, `--calibration-trials` and `--first-passage-trials` (at least
 25 each) shorten a run for a quick look; such a file is not the record.
@@ -76,7 +89,7 @@ counterfactual horizon, even after F3.
 | Five-day block shuffle | Preserves returns, wicks and order within each block; disrupts order across blocks. It can retain drift and some longer-lived structure. |
 | IAAFT | Preserves the empirical return distribution exactly and the power spectrum approximately. It disrupts temporal structure beyond these constraints, but does not guarantee destruction of every nonlinear dependency. |
 | Gaussian log increments (GBM) | Constant fitted volatility, independent increments; zero **log** drift. |
-| GARCH(1,1)-t | Conditional variance clustering and Student-t log-return innovations, with either zero or historical mean log drift. Long-window fits reach the persistence cap. |
+| GARCH(1,1)-t | Conditional variance clustering and Student-t log-return innovations, with either zero or historical mean log drift. The train, validation and full-history fits reach the persistence cap; the held-out fit does not (0.98). Paths are typically more volatile than the held-out window (median about 60 % a year against 46 %) and the validation window (55 % against 46 %), which widens their return range and raises their drawdowns; on train they are typically calmer (57 % against 72 %). |
 | MRW | Gaussian innovations multiplied by a correlated lognormal volatility field; fitted log-volatility covariance and zero log drift. FFT clipping, if needed, changes covariance; normalization uses the resulting variance. |
 
 These are specified stochastic constructions. No maximum-entropy derivation
@@ -176,7 +189,9 @@ supply revised fills or rebalancing costs.
 
 ## Research ledger and deflated Sharpe
 
-The ledger records seven counted evaluations. Four lack Sharpe ratios; the
+The ledger records seven counted evaluations. It omits five runs of the
+superseded compounding configuration; with them the count is 12. Four of the
+seven lack Sharpe ratios; the
 three available values come from different periods of the same strategy.
 Their dispersion is not the cross-strategy variance on a common evaluation
 sample required for the selection adjustment. Schema 2 therefore leaves the

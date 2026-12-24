@@ -104,6 +104,19 @@ would have left its interpretation to hindsight.
   a backtest). `docs/status.md` lists these as unverified until a Docker run
   confirms them.
 
+## Corrections (2026-12-24)
+
+- On daily marks H1's held-out drawdown is 29.9 %; 30.4 % is the 4h figure. The
+  comparison with constant exposure (23.0 %) and random timing should read
+  29.9 %. The conclusion is the same.
+- CI does not run on every push. It runs on Dependabot pull requests and on
+  demand.
+- "Trades needed for t = 2" (105) means an expected t of 2, which is about 50 %
+  power; 80 % needs about 206 trades. The 95 % interval of the mean trade is
+  nominal; with 14 trades its real coverage is nearer 83 to 89 %.
+- The forward contract described here was revised by
+  [ADR-0007](0007-trader-workbench.md).
+
 ## Glossary
 
 | Term | Meaning here |

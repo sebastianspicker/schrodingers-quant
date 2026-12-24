@@ -5,6 +5,10 @@ ARGS=<subcommand>`); stats and physics run without it, and jev-evaluate needs
 Freqtrade only to read a backtest export. The
 experiment definition is h1.py; the steps are in pipeline.py.
 
+The subcommands that write records refuse to replace an existing one unless
+--overwrite is given (heldout has no such flag). stats and physics always
+rewrite their output.
+
 Subcommands:
   manifest                        Write research/data-manifest.json
   proxy-check                     Validate the Binance-as-Kraken proxy (ADR-0002)
@@ -18,9 +22,7 @@ Subcommands:
   sensitivity                     10/5 and 55/20 channel variants, train+validation span, base fee
   eth-robustness                  H1 on ETH/EUR, train+validation span, base fee
   heldout                         H1 on BTC/EUR, held-out period, base + stress fee.
-                                   DEFINED BUT MUST NOT BE RUN before the strategy is frozen;
-                                   Run it once, after the strategy is frozen
-                                   (research/hypotheses/H1.md).
+                                   Already evaluated (ADR-0005); refused while its records exist.
   benchmark <train|validation|heldout> [PAIR]
                                    Buy-and-hold return/drawdown for a period
                                    (default pair BTC/EUR)
@@ -64,43 +66,63 @@ def build_arg_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     subparsers = parser.add_subparsers(dest="subcommand")
+    writes = argparse.ArgumentParser(add_help=False)
+    writes.add_argument("--overwrite", action="store_true", help="Replace existing records")
 
-    subparsers.add_parser("manifest", help="Write research/data-manifest.json")
-    subparsers.add_parser("proxy-check", help="Validate the Binance-as-Kraken proxy (ADR-0002)")
+    subparsers.add_parser("manifest", parents=[writes], help="Write research/data-manifest.json")
+    subparsers.add_parser(
+        "proxy-check", parents=[writes], help="Validate the Binance-as-Kraken proxy (ADR-0002)"
+    )
     subparsers.add_parser(
         "bias", help="lookahead-analysis + recursive-analysis for H1 (train+validation)"
     )
-    subparsers.add_parser("train", help="Backtest H1 on BTC/EUR, train period, base + stress fee")
     subparsers.add_parser(
-        "validation", help="Backtest H1 on BTC/EUR, validation period, base + stress fee"
+        "train", parents=[writes], help="Backtest H1 on BTC/EUR, train period, base + stress fee"
+    )
+    subparsers.add_parser(
+        "validation",
+        parents=[writes],
+        help="Backtest H1 on BTC/EUR, validation period, base + stress fee",
     )
     subparsers.add_parser(
         "h2-train",
+        parents=[writes],
         help="H2 (vol-targeted sizing) on BTC/EUR, train period, base + stress fee; sanity only",
     )
     subparsers.add_parser(
         "h2-validation",
+        parents=[writes],
         help="H2 (vol-targeted sizing) on BTC/EUR, validation period, base + stress fee; "
         "sanity only",
     )
     subparsers.add_parser(
-        "sensitivity", help="10/5 and 55/20 channel variants, train+validation span, base fee"
+        "sensitivity",
+        parents=[writes],
+        help="10/5 and 55/20 channel variants, train+validation span, base fee",
     )
-    subparsers.add_parser("eth-robustness", help="H1 on ETH/EUR, train+validation span, base fee")
+    subparsers.add_parser(
+        "eth-robustness",
+        parents=[writes],
+        help="H1 on ETH/EUR, train+validation span, base fee",
+    )
     subparsers.add_parser(
         "heldout",
-        help="H1 on BTC/EUR, held-out period, base + stress fee. Run once, after the "
-        "strategy is frozen.",
+        help="H1 on BTC/EUR, held-out period, base + stress fee. Already evaluated "
+        "(ADR-0005); refused while its records exist.",
     )
 
     benchmark_parser = subparsers.add_parser(
-        "benchmark", help="Buy-and-hold return/drawdown for a period (default pair BTC/EUR)"
+        "benchmark",
+        parents=[writes],
+        help="Buy-and-hold return/drawdown for a period (default pair BTC/EUR)",
     )
     benchmark_parser.add_argument("period", choices=list(h1.BENCHMARK_PERIODS))
     benchmark_parser.add_argument("pair", nargs="?", default=h1.PAIR)
 
     subparsers.add_parser(
-        "equity-curves", help="Daily equity curves of the recorded BTC/EUR runs for the Pages demo"
+        "equity-curves",
+        parents=[writes],
+        help="Daily equity curves of the recorded BTC/EUR runs for the Pages demo",
     )
 
     stats_parser = subparsers.add_parser(
@@ -214,17 +236,17 @@ def main(argv: list[str] | None = None) -> int:
     from sq.research import pipeline
 
     if args.subcommand == "manifest":
-        pipeline.manifest()
+        pipeline.manifest(overwrite=args.overwrite)
     elif args.subcommand == "proxy-check":
-        return pipeline.proxy_check()
+        return pipeline.proxy_check(overwrite=args.overwrite)
     elif args.subcommand == "bias":
         pipeline.bias()
     elif args.subcommand == "h2-train":
         for run in h2.TRAIN_RUNS:
-            pipeline.backtest(run, record_dir=h2.RECORD_DIR)
+            pipeline.backtest(run, record_dir=h2.RECORD_DIR, overwrite=args.overwrite)
     elif args.subcommand == "h2-validation":
         for run in h2.VALIDATION_RUNS:
-            pipeline.backtest(run, record_dir=h2.RECORD_DIR)
+            pipeline.backtest(run, record_dir=h2.RECORD_DIR, overwrite=args.overwrite)
     elif args.subcommand in H1_RUNS:
         runs = H1_RUNS[args.subcommand]
         if args.subcommand == "heldout":
@@ -243,11 +265,12 @@ def main(argv: list[str] | None = None) -> int:
             )
             print("strategy is frozen, per research/hypotheses/H1.md.", file=sys.stderr)
         for run in runs:
-            pipeline.backtest(run)
+            # heldout has no --overwrite.
+            pipeline.backtest(run, overwrite=getattr(args, "overwrite", False))
     elif args.subcommand == "benchmark":
-        pipeline.benchmark(args.period, args.pair)
+        pipeline.benchmark(args.period, args.pair, overwrite=args.overwrite)
     elif args.subcommand == "equity-curves":
-        pipeline.equity_curves()
+        pipeline.equity_curves(overwrite=args.overwrite)
     return 0
 
 

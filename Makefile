@@ -1,4 +1,4 @@
-.PHONY: help check test stats physics desk format validate validate-local validate-live validate-vps validate-report ci research \
+.PHONY: help check test stats physics desk format validate validate-local validate-live validate-vps validate-report validate-stack ci research \
 	preflight preflight-live reconcile forward-report \
 	backup retention \
 	pull up down logs status
@@ -7,7 +7,7 @@ help:
 	@printf '%s\n' \
 	  'check          Ruff lint/format, shellcheck, Compose syntax incl. overlay examples, unit tests' \
 	  'test           Unit tests of the research, live-tooling and ops logic (no Docker needed)' \
-	  'stats          Rebuild research/experiments/H1/statistics.json from the recorded curves (no Docker)' \
+	  'stats          Rebuild research/experiments/H1/statistics.json from the recorded curves (no Docker; ARGS=...)' \
 	  'physics        Rebuild research/experiments/H1/physics.json: stylized facts, null models, forward calibration (no Docker, minutes; ARGS=...)' \
 	  'desk           Offline trader report: cash sleeves, monthly returns, risk and VPS economics (ARGS=...)' \
 	  'format         Format Python sources' \
@@ -16,14 +16,15 @@ help:
 	  'validate-live  Validate base + credential-free config/live.json overlay (no exchange contact)' \
 	  'validate-vps   Validate base + VPS overlay + example secrets (tracked files only)' \
 	  'validate-report Verify the forward CLI, actual ORM schema, H2 callback and Jev config key in the pinned image' \
-	  'ci             Run check, validate, validate-live, validate-vps, and validate-report' \
+	  'validate-stack Check the composed freqtrade service and validate the config files it runs' \
+	  'ci             Run check, validate, validate-live, validate-vps, validate-report and validate-stack' \
 	  'research       Research commands: make research ARGS="train" (see src/sq/research)' \
 	  'preflight      Read-only Kraken feasibility check: make preflight ARGS="--pair BTC/EUR --stake 8"' \
 	  'preflight-live Account-required check using base + live + local secrets (never places orders)' \
 	  'reconcile      Read-only DB vs Kraken reconciliation (needs config/local/secrets.json)' \
 	  'forward-report Forward paper-trading report from the dry-run DB and public Kraken candles' \
 	  'backup         Consistent SQLite + config backup (ops/backup.sh)' \
-	  'retention      Show the Docker image pruning retention would do; add ARGS=--apply to act' \
+	  'retention      Show the superseded Freqtrade images retention would remove; add ARGS=--apply to act' \
 	  'pull           Download the pinned Freqtrade image used by all services' \
 	  'up             Start the stopped, non-trading dry-run scaffold' \
 	  'down           Stop and remove containers; retain bind-mounted state' \
@@ -43,7 +44,7 @@ test:
 	uv run --locked pytest
 
 stats:
-	PYTHONPATH=src uv run --locked python -m sq.research stats
+	PYTHONPATH=src uv run --locked python -m sq.research stats $(ARGS)
 
 physics:
 	PYTHONPATH=src uv run --locked python -m sq.research physics $(ARGS)
@@ -78,7 +79,11 @@ validate-vps:
 validate-report:
 	docker compose run --rm -T tools python /workspace/tests/check_freqtrade_contract.py
 
-ci: check validate validate-live validate-vps validate-report
+validate-stack:
+	args="$$(docker compose config --format json | PYTHONPATH=src python3 -m sq.stack)" && \
+	  docker compose run --rm tools python -m sq.config $$args
+
+ci: check validate validate-live validate-vps validate-report validate-stack
 
 research:
 	docker compose run --rm research python -m sq.research $(ARGS)

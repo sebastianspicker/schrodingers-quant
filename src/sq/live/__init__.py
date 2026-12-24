@@ -78,3 +78,13 @@ def read_only_uri(db_path: str) -> str:
     """sqlite URI that opens `db_path` read-only. The path is percent-encoded
     so that `?`, `#` or `%` in a file name cannot swallow `mode=ro`."""
     return f"file:{quote(db_path)}?mode=ro"
+
+
+def exchange_api_key(exchange_config: dict) -> str:
+    """The API key under any name Freqtrade accepts, in its precedence."""
+    return (
+        exchange_config.get("api_key")
+        or exchange_config.get("apiKey")
+        or exchange_config.get("key")
+        or ""
+    )

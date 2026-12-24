@@ -24,8 +24,11 @@
 # copies user_data/runtime/jev/*.jsonl (Jev audit records), if any exist,
 # into the backup's jev/ subdirectory.
 #
+# A run that completes, including the restic push if one is configured, writes its
+# UTC time to user_data/runtime/.backup-last-success for ops/health_ping.py.
+#
 # Exit non-zero on any failure, in particular a failed integrity check: a
-# database snapshot that fails PRAGMA integrity_check is never promoted to
+# database snapshot that is empty or fails PRAGMA integrity_check is never promoted to
 # the local backup root or pushed to restic (and neither is anything else
 # from that run).
 set -eu
@@ -62,6 +65,11 @@ log() {
     printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1"
 }
 
+lock_dir="$runtime_dir/.backup.lock"
+restore_lock_dir="$runtime_dir/.restore.lock"
+# True only while this run holds $lock_dir.
+have_lock=false
+
 staged_secrets_dir=
 # Set while this run's own timestamp directory is incomplete; removed on failure
 # so retention never counts a partial backup as one of the $keep_local kept.
@@ -81,11 +89,39 @@ cleanup_staged_secrets() {
         log "removed incomplete backup $partial_dest"
     fi
 }
-trap cleanup_staged_secrets 0
+# restic runs in the background because the shell handles a signal during `wait`
+# at once, but only after a foreground command has ended. While restic_running is
+# true, $! names it as soon as it exists.
+restic_running=false
+run_restic() {
+    restic_running=true
+    restic "$@" >/dev/null &
+    wait "$!"
+    restic_running=false
+}
+cleanup() {
+    restic_pid=
+    [ "$restic_running" = false ] || restic_pid=${!:-}
+    restic_running=false
+    [ -z "$restic_pid" ] || kill "$restic_pid" 2>/dev/null || :
+    cleanup_staged_secrets
+    if [ -n "$restic_pid" ]; then
+        # Once more a second later: a restic that was only just starting misses
+        # the first signal. The lock is held until it has ended.
+        { sleep 1; kill "$restic_pid"; } >/dev/null 2>&1 &
+        wait "$restic_pid" 2>/dev/null || :
+        kill "$!" 2>/dev/null || :
+    fi
+    if [ "$have_lock" = true ]; then
+        have_lock=false
+        rmdir "$lock_dir" 2>/dev/null || :
+    fi
+}
+trap cleanup 0
 # 128 + signal number, after cleanup: a stopped backup must not look successful.
-trap 'cleanup_staged_secrets; exit 130' INT
-trap 'cleanup_staged_secrets; exit 143' TERM
-trap 'cleanup_staged_secrets; exit 129' HUP
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 129' HUP
 
 fail() {
     log "ERROR: $1"
@@ -107,14 +143,20 @@ snapshot_db() {
             || fail "sqlite3 .backup failed inside the container for $name"
         integrity=$(dc exec -T freqtrade sqlite3 "$container_staging_db" "PRAGMA integrity_check;" </dev/null) \
             || fail "integrity_check failed to run inside the container for $name"
+        entries=$(dc exec -T freqtrade sqlite3 "$container_staging_db" "SELECT count(*) FROM sqlite_master;" </dev/null) \
+            || fail "could not query the snapshot inside the container for $name"
     else
         host_db="$runtime_dir/$name"
         sqlite3 "$host_db" ".backup '$staging_db'" || fail "sqlite3 .backup failed on the host for $name"
         integrity=$(sqlite3 "$staging_db" "PRAGMA integrity_check;") || fail "integrity_check failed to run for $name"
+        entries=$(sqlite3 "$staging_db" "SELECT count(*) FROM sqlite_master;") || fail "could not query the snapshot for $name"
     fi
     integrity=$(printf '%s' "$integrity" | tr -d '\r\n ')
     [ "$integrity" = "ok" ] \
         || fail "PRAGMA integrity_check on $name reported: $integrity (snapshot kept at $staging_dir for inspection)"
+    # An empty file passes integrity_check.
+    entries=$(printf '%s' "$entries" | tr -d '\r\n ')
+    case "$entries" in '' | 0 | *[!0-9]*) fail "$name is an empty database" ;; esac
     log "integrity_check ok for $name"
 }
 
@@ -124,6 +166,16 @@ case $keep_local in
     '' | *[!0-9]*) fail "SQ_BACKUP_KEEP_LOCAL must be a positive integer, got '$keep_local'" ;;
 esac
 [ "$keep_local" -ge 1 ] || fail "SQ_BACKUP_KEEP_LOCAL must be a positive integer, got '$keep_local'"
+
+# One backup at a time, and none during a restore (see the lock in
+# ops/restore.sh). Each script takes its own lock before looking for the
+# other's, so two that start together cannot both go on.
+mkdir -p "$runtime_dir"
+mkdir "$lock_dir" 2>/dev/null \
+    || fail "another backup is running, or an interrupted one left $lock_dir: remove it once none is, and run a backup soon (it also removes a plaintext config/local the interrupted one may have left)"
+have_lock=true
+[ ! -e "$restore_lock_dir" ] \
+    || fail "a restore is running, or an interrupted one left $restore_lock_dir: remove it once none is"
 
 rm -rf "$staging_dir"
 mkdir -p "$staging_dir"
@@ -198,6 +250,10 @@ for entry in "$repo_root"/config/*; do
     [ "$name" = "local" ] && continue
     cp -R "$entry" "$dest/config/"
 done
+# The overlay decides which config layers the bot runs; it holds no secrets.
+if [ -f "$repo_root/compose.vps.yaml" ] && [ ! -L "$repo_root/compose.vps.yaml" ]; then
+    cp "$repo_root/compose.vps.yaml" "$dest/"
+fi
 if [ -z "${RESTIC_REPOSITORY:-}" ]; then
     log "excluded config/local (no RESTIC_REPOSITORY configured)"
 fi
@@ -249,7 +305,7 @@ fi
 # ones this script creates are candidates, and only if the root carries the
 # marker this script created; everything else in the root is left alone.
 if [ ! -e "$marker" ]; then
-    log "not pruning $backup_root: no $marker_name marker and it holds unrelated entries"
+    log "not pruning $backup_root: no $marker_name marker and it holds unrelated entries; if this directory is only for these backups, create $marker by hand"
 else
     count=$(find "$backup_root" -mindepth 1 -maxdepth 1 -type d -name "$ts_glob" | wc -l | tr -d ' ')
     if [ "$count" -gt "$keep_local" ]; then
@@ -275,12 +331,19 @@ if [ -n "${RESTIC_REPOSITORY:-}" ]; then
         log "included config/local (restic will encrypt this bundle)"
     fi
     log "pushing to restic repository"
-    restic backup --tag sq-backup "$dest" >/dev/null
+    run_restic backup --tag sq-backup "$dest"
     # Remove the plaintext staging copy immediately after a successful push;
     # the EXIT trap performs the same cleanup on every failure path.
     cleanup_staged_secrets
     log "pruning restic snapshots (--keep-daily 14 --keep-weekly 8)"
-    restic forget --tag sq-backup --group-by host,tags --keep-daily 14 --keep-weekly 8 --prune >/dev/null
+    run_restic forget --tag sq-backup --group-by host,tags --keep-daily 14 --keep-weekly 8 --prune
 fi
+
+# Last step: the health check reads this time (HEALTH_BACKUP_STAMP), so a run that
+# failed anywhere above must leave the previous one. Written beside and renamed.
+stamp="$runtime_dir/.backup-last-success"
+stamp_tmp=$(mktemp "$stamp.XXXXXX")
+date -u +%Y-%m-%dT%H:%M:%SZ >"$stamp_tmp"
+mv "$stamp_tmp" "$stamp"
 
 log "done"

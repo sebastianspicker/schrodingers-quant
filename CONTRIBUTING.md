@@ -12,6 +12,7 @@ You need Docker with Compose, [uv](https://docs.astral.sh/uv/) and shellcheck.
 ```sh
 uv sync --locked --group dev
 make ci      # unit tests, lint, format, shellcheck, Compose, and config validation
+make validate-stack  # the composed bot service and the config files it runs
 ```
 
 Docker runs the configuration and strategy-loading validations in the pinned

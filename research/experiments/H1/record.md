@@ -298,6 +298,58 @@ exclude drift or nonlinear predictability. All historical diagnostics remain
 descriptive because the window was already inspected. No H1 rule, historical
 trade, verdict or forward threshold changes in this review.
 
+## Errata (added 2026-12-24)
+
+Corrections to the text above. No recorded figure, criterion or verdict
+changes; the text above is left as it was written.
+
+- **Buy-and-hold window.** The benchmark is not measured on the same closes
+  as H1. Its window ends at the 00:00 candle of the period's end date, H1's
+  at a different 4h close. Over H1's own window the same calculation gives:
+
+  | Period | Recorded buy-and-hold return | On H1's closes | Benchmark ends | H1 ends | Max drawdown |
+  | --- | --- | --- | --- | --- | --- |
+  | Train | 132.52 % | 132.03 % | 2022-12-31 00:00 | 2022-12-31 20:00 | the same |
+  | Validation | 265.23 % | 275.51 % | 2024-06-30 00:00 | 2024-06-30 20:00 | the same |
+  | Held-out | 17.57 % | 18.62 % | 2026-09-20 00:00 | 2026-09-19 20:00 | the same |
+
+  K1, K3 and K4 don't use the benchmark, and K2 uses its drawdown, so no
+  criterion is affected. H1.md's "over identical periods" is subject to the
+  same correction.
+- **Provenance.** Only the Freqtrade summaries (`<run>.json`) carry the file,
+  image and manifest hashes. The `mtm-*.json`, `benchmark-*.json` and
+  `proxy-check.json` files carry none; each `mtm-*.json` is tied to its
+  summary by its file name.
+- **Raw exports.** The Freqtrade exports of 2026-09-24 that the `mtm-*.json`
+  files name are not in the repository. `equity-curves.json` was built from
+  them and can't be rebuilt from a clean clone.
+- **Proxy check window.** 2024-10 to 2026-09 holds for the daily candles only.
+  The 4h check, the timeframe H1 trades, covers 2026-05-27 to 2026-09-24.
+  Both overlap the held-out period; train and validation were not checked
+  against Kraken.
+- **First held-out run.** 32.25 % is Freqtrade's closed-trade return. The
+  marked-to-market return, on the same basis as the 35.11 % drawdown, is
+  32.22 %.
+- **Return / max drawdown**, which H1.md names as a reported metric, was
+  missing from the tables. At base and stress costs: train 4.96 and 4.04,
+  validation 3.26 and 2.15, held-out 1.31 and 0.70. Buy-and-hold: 1.79, 12.92
+  and 0.34.
+- **Bootstrap interval of the mean trade.** The 95 % is nominal. With 14 skewed
+  trades the real coverage is nearer 83 to 89 % (simulated from H1's own
+  trades), mainly because the upper end is too low. That it includes zero is
+  not affected.
+- **Trades needed.** 105 trades are the size at which the *expected* t is 2. At
+  that size the test would still miss a true effect of this size about half
+  the time; 80 % power needs about 206 trades, or 33 years.
+- **GARCH-t nulls.** On the held-out window their paths are typically more
+  volatile than the market they stand for (median about 60 % a year against
+  46 %), and on validation (55 % against 46 %). That widens their return range and
+  raises their drawdowns. On train they are typically calmer (57 % against 72 %).
+- **Trials.** The ledger behind `physics.json` lists one superseded compounding
+  run. Counting the other five by the same rule (train, validation, both
+  sensitivities, ETH) gives 12 trials instead of 7. The deflated Sharpe ratio
+  is unavailable either way.
+
 ## Glossary
 
 | Term | Meaning here |

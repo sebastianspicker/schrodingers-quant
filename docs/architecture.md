@@ -47,14 +47,15 @@ flowchart LR
   timers -.->|"health ping"| dms
   research -->|OHLCV| binance
   research -->|"backtest records"| records
-  classDef focus fill:#fde68a,stroke:#b45309,color:#1f2937
+  classDef focus fill:#2a39c4,stroke:#8ab4f8,color:#ffffff
   class bot focus
 ```
 
 `freqtrade` is the only process that can send an order, and it reads only
-`config/` and `user_data/strategies/`, both mounted read-only. Everything
-else either appends to files under `user_data/runtime/` (`jev-worker`) or
-reads them (`tools`, the health ping). `jev-worker` is opt-in (Compose
+`config/` and `user_data/strategies/`, both mounted read-only. Under
+`user_data/runtime/`, `jev-worker` appends its assessments, the forward report
+in `tools` writes reports and `market-data.sqlite`, and the health ping only
+reads. `jev-worker` is opt-in (Compose
 profile `jev`) and has no exchange code or credentials. Research never runs
 on the VPS; it shares only the strategy files with the bot.
 
@@ -233,6 +234,7 @@ Where in the code:
 | Module | Responsibility | Entry point |
 | --- | --- | --- |
 | `sq.config` | Tracked base config path; load layered Freqtrade config; tracked-default invariants; credential checks for deployable layers; strategy load | `python -m sq.config` (`make validate*`) |
+| `sq.stack` | Checks the composed bot service before its config files are validated: no `FREQTRADE__` variables, ports on 127.0.0.1 only, the pinned image, and `config/` and the strategies mounted read-only from the repository. Standard library only | `make validate-stack` |
 | `sq.live.preflight` | Read-only: can a stake enter and still exit at the stop after fees and precision? The live-pilot mode also requires authenticated fee and balance reads. Exit 0 feasible, 2 infeasible, 1 error (including invalid arguments) | `make preflight`; `make preflight-live` |
 | `sq.live.reconcile` | Read-only: trade DB vs Kraken order history and balance. Exit 0 match, 3 mismatch, 1 error (including invalid arguments) | `make reconcile` |
 | `sq.live.forward` | Read-only: the forward paper-trading report from the trade DB (opened read-only) and public Kraken candles; marked-to-market performance, execution cost, signal fidelity and the criteria F1–F4 ([forward test](forward-test.md)). Exit 0 CONTINUE, 4 STOP, 1 error (including invalid arguments) | `make forward-report` |
@@ -242,17 +244,18 @@ Where in the code:
 | `sq.research.pipeline` | Runs Freqtrade (backtesting, bias analyses) in the research container and writes every record: `<run>.json`, `mtm-<run>.json`, benchmarks, data manifest, proxy check, demo equity curves | `python -m sq.research <subcommand>` (`make research ARGS=…`) |
 | `sq.research.metrics` | Pure metrics: fixed-notional equity curve, marked-to-market drawdown, buy-and-hold, backtest summary | — |
 | `sq.research.statistics` | Pure numpy/pandas, so it runs without the image: bootstrap intervals, block-bootstrap Sharpe, exposure-matched random-timing and constant-exposure benchmarks, power analysis; builds `statistics.json` from the recorded curves ([ADR-0006](adr/0006-evidence-standard.md)) | `make stats` |
-| `sq.research.breakout`, `proxy_data` | Pure replay of H1's rules as Freqtrade executes them, verified against every recorded trade (`tests/test_breakout.py`); loader of a user-supplied proxy candle file | — |
-| `sq.research.stylized`, `nulls`, `growth`, `ledger`, `physics` | Physics-informed assessment without the image: stylized facts (tails, Hurst, entropy, MRW), surrogate and fitted-model nulls, forward-protocol calibration, first-passage check, growth/Kelly frontier, research-trials ledger with the deflated Sharpe ratio; builds `physics.json` ([ADR-0008](adr/0008-physics-informed-nulls.md), [physics](physics.md)) | `make physics` |
+| `sq.research.breakout`, `proxy_data` | Pure replay of H1's rules as Freqtrade executes them, verified against every recorded trade when a candle file is supplied (`tests/test_breakout.py`); loader of a user-supplied proxy candle file | — |
+| `sq.research.stylized`, `nulls`, `growth`, `ledger`, `physics` | Physics-informed assessment without the image: stylized facts (tails, Hurst, entropy, MRW), surrogate and fitted-model nulls, forward-protocol calibration, first-passage check, growth/Kelly frontier, research-trials ledger (a deflated Sharpe ratio is reported as unavailable); builds `physics.json` ([ADR-0008](adr/0008-physics-informed-nulls.md), [physics](physics.md)) | `make physics` |
 | `sq.research.provenance` | Image reference and file hashes stamped on every record | — |
 | `sq.research.data_manifest`, `proxy_check`, `equity_curves` | Proxy-data provenance, Binance-vs-Kraken check (ADR-0002), demo curves that must reproduce the record | via the pipeline |
-| `sq.research.jev_evaluation` | Offline baseline-vs-filter comparison using only assessments available before entry | `make research ARGS="jev-evaluate …"` |
+| `sq.research.jev_evaluation` | Offline baseline-vs-filter comparison using only assessments available within 5 minutes after the signal candle closed | `make research ARGS="jev-evaluate …"` |
 
 ### Dependency rules
 
 - Every module in `sq.jev` imports only the standard library and `sq.jev`:
   no ccxt, Freqtrade, pandas, `sq.live`, `sq.config` or `sq.research`. The
-  worker container cannot see exchange code or credentials. Analysis of Jev's
+  worker container mounts `./src` and its image contains ccxt; the worker imports
+  none of it and gets no config, credentials or network. Analysis of Jev's
   records is research and lives in `sq.research.jev_evaluation`.
 - Only `sq.live` and `sq.research.proxy_check` import ccxt.
 - No project Python (`src/`, `ops/`, both strategy directories) names an

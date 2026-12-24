@@ -19,6 +19,7 @@ MAX_RUNS = 32
 MAX_DAYS = 20_000
 SLEEVES = (0.25, 0.5, 0.75, 1.0)
 CAPITALS = (1000, 5000, 10_000)
+PERIOD_ORDER = {"heldout": 0, "validation": 1, "train": 2}  # report order
 
 
 def number(value: object, name: str, low: float, high: float) -> float:
@@ -228,7 +229,7 @@ def evidence(stats: dict) -> dict:
 def build_report(experiment: Path, monthly_cost_eur: float = 0) -> dict:
     monthly_cost_eur = number(monthly_cost_eur, "monthly cost EUR", 0, 1e6)
     curves, curves_hash = read_json(
-        experiment / "equity-curves.json", "; run make research ARGS=equity-curves"
+        experiment / "equity-curves.json", "; it is a tracked file, restore it from git"
     )
     stats, stats_hash = read_json(experiment / "statistics.json", "; run make stats")
     if stats.get("source_sha256") != curves_hash:
@@ -270,7 +271,7 @@ def build_report(experiment: Path, monthly_cost_eur: float = 0) -> dict:
         "physics_sha256": physics_hash,
         "monthly_cost_eur": monthly_cost_eur,
         "methods": {
-            "risk": "DAILY end marks plus initial capital; 4h recorded drawdowns remain "
+            "risk": "Daily end marks plus initial capital; 4h recorded drawdowns remain "
             "authoritative. Durations are calendar days from last peak to underwater marks.",
             "sleeves": "Retrospective constant fixed-stake P&L scaling: "
             "equity = initial + sleeve * (recorded equity - initial); remaining cash earns zero. "
@@ -335,6 +336,40 @@ def break_even(report: dict, sleeve: dict) -> str:
     return fmt(sleeve["historical_cost_break_even_capital_eur"])
 
 
+def report_order(name: str) -> tuple[int, bool]:
+    """Held-out first, base before stress; unknown run names keep their order at the end."""
+    period, _, cost = name.rpartition("-")
+    return PERIOD_ORDER.get(period, len(PERIOD_ORDER)), cost != "base"
+
+
+def interval(bounds: list[float], digits: int, unit: str = "") -> str:
+    low, high = (f"{bound:+.{digits}f}{unit}" for bound in bounds)
+    return f"{low} to {high}"
+
+
+def summary_table(runs: list[tuple[str, dict]]) -> list[str]:
+    lines = [
+        "## Summary",
+        "",
+        "| Run | Curve return % | B&H % | 4h max DD % | B&H 4h max DD % | Trades "
+        "| Mean trade 95% interval | Random timing ≥ actual % |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |",
+    ]
+    for name, run in runs:
+        e = run["evidence"]
+        lines.append(
+            f"| {name} | {fmt(run['strategy']['return_pct'])} "
+            f"| {fmt(run['buy_hold']['return_pct'])} "
+            f"| {fmt(run['recorded_strategy_drawdown_pct_4h'])} "
+            f"| {fmt(run['recorded_buy_hold_drawdown_pct_4h'])} "
+            f"| {run['concentration']['trade_count']} "
+            f"| {interval(e['mean_trade_ci95_pct'], 1, ' %')} "
+            f"| {100 * e['random_timing_share_return_ge_actual']:.2f} |"
+        )
+    lines.append("")
+    return lines
+
+
 def markdown(report: dict) -> str:
     lines = [
         f"# {report['experiment']} research decision desk — {report['pair']}",
@@ -348,7 +383,15 @@ def markdown(report: dict) -> str:
         f"User-supplied monthly VPS cost: €{fmt(report['monthly_cost_eur'])}.",
         "",
     ]
-    for name, run in report["runs"].items():
+    no_cost = report["monthly_cost_eur"] == 0
+    if no_cost:
+        lines += [
+            "No hosting cost was given (--monthly-cost-eur), so break-even capital is not shown.",
+            "",
+        ]
+    runs = sorted(report["runs"].items(), key=lambda item: report_order(item[0]))
+    lines += summary_table(runs)
+    for name, run in runs:
         s, b = run["strategy"], run["buy_hold"]
         e, c = run["evidence"], run["concentration"]
         lines += [
@@ -359,10 +402,10 @@ def markdown(report: dict) -> str:
             "UTC of its end date). "
             f"Authoritative recorded 4h max DD {fmt(run['recorded_strategy_drawdown_pct_4h'])}% "
             f"(B&H {fmt(run['recorded_buy_hold_drawdown_pct_4h'])}%).",
-            f"DAILY max DD including initial equity {fmt(s['max_drawdown_pct_daily'])}%; "
+            f"Daily max DD including initial equity {fmt(s['max_drawdown_pct_daily'])}%; "
             f"current DD {fmt(s['current_drawdown_pct_daily'])}%; longest underwater "
             f"{s['longest_underwater_days']} days; current {s['current_underwater_days']} days. "
-            f"B&H DAILY max DD {fmt(b['max_drawdown_pct_daily'])}%.",
+            f"B&H daily max DD {fmt(b['max_drawdown_pct_daily'])}%.",
             f"{run['daily_marks']} daily marks, first {run['first_daily_mark']}. "
             "Early missing marks are not filled; risk inside unobserved days is unknown.",
             "",
@@ -370,16 +413,21 @@ def markdown(report: dict) -> str:
             f"pp; removing the largest {c['top_winners_removed']} winners leaves "
             f"{fmt(c['without_top_two_winners_pp'])} pp. {c['method']}",
             "",
-            f"Mean trade 95% bootstrap CI {e['mean_trade_ci95_pct']}; daily Sharpe 95% "
-            f"block-bootstrap CI {e['daily_sharpe_ci95']}. Random timing trials matching or "
+            f"Mean trade 95% bootstrap CI {interval(e['mean_trade_ci95_pct'], 1, ' %')}; "
+            "daily Sharpe 95% block-bootstrap CI "
+            f"{interval(e['daily_sharpe_ci95'], 2)}. Random timing trials matching or "
             f"exceeding actual return: {100 * e['random_timing_share_return_ge_actual']:.2f}%. "
             "A tail share is not the probability the strategy has no edge.",
             "",
             "### Fixed-stake sleeve and idle cash scenarios",
             "",
-            "| Strategy / cash | Return % | DAILY max DD % | Annual cash rate % | "
-            "Cost break-even capital € | Annual cash after VPS at €1k / €5k / €10k |",
-            "| --- | ---: | ---: | ---: | ---: | --- |",
+            "| Strategy / cash | Return % | daily max DD % | Annual cash rate % | "
+            + (
+                "Simple yearly cash before costs (hypothetical) at €1k / €5k / €10k |"
+                if no_cost
+                else "Cost break-even capital € | Annual cash after VPS at €1k / €5k / €10k |"
+            ),
+            "| --- | ---: | ---: | ---: | " + ("--- |" if no_cost else "---: | --- |"),
         ]
         for sleeve in run["sleeves"]:
             sensitivity = " / ".join(
@@ -389,7 +437,8 @@ def markdown(report: dict) -> str:
                 f"| {sleeve['strategy_sleeve_pct']:.0f}% / {sleeve['idle_cash_pct']:.0f}% "
                 f"| {fmt(sleeve['return_pct'])} | {fmt(sleeve['max_drawdown_pct_daily'])} "
                 f"| {fmt(sleeve['observed_average_annual_cash_return_pct'])} "
-                f"| {break_even(report, sleeve)} | {sensitivity} |"
+                + ("" if no_cost else f"| {break_even(report, sleeve)} ")
+                + f"| {sensitivity} |"
             )
         lines += [
             "",
@@ -399,8 +448,9 @@ def markdown(report: dict) -> str:
             "| --- | --- | ---: | ---: | ---: |",
         ]
         for month in run["monthly"]:
+            partial = month["partial_month"] or month["incomplete_daily_coverage"]
             lines.append(
-                f"| {month['month']} | {'yes' if month['partial_month'] else 'no'} "
+                f"| {month['month']} | {'yes' if partial else 'no'} "
                 f"| {fmt(month['strategy_pct'])} | {fmt(month['buy_hold_pct'])} "
                 f"| {fmt(month['excess_pp'])} |"
             )
@@ -421,16 +471,17 @@ def markdown(report: dict) -> str:
         if kelly["kelly_fraction"] is None:
             lines.append("Kelly fraction: n/a (fewer than two trades).")
         else:
+            low, high = kelly["kelly_ci95"]
             lines.append(
                 f"Kelly fraction {kelly['kelly_fraction']:.2f} (no leverage; wider search ≤5: "
                 f"{kelly['kelly_fraction_unconstrained']:.2f}), 95% bootstrap interval "
-                f"{kelly['kelly_ci95']}; {100 * kelly['share_resamples_zero']:.1f}% of "
+                f"{low:.2f} to {high:.2f}; {100 * kelly['share_resamples_zero']:.1f}% of "
                 "resamples say do not trade."
             )
         lines += [
             growth["qualification"],
             "",
-            "| Fraction | Annualised growth % | Compounding max DD % |",
+            "| Fraction | Annualised log growth % | Compounding max DD % |",
             "| ---: | ---: | ---: |",
         ]
         for point in growth["frontier"]:
@@ -438,7 +489,12 @@ def markdown(report: dict) -> str:
                 f"| {point['fraction']:.2f} | {fmt(point['annualised_growth_pct'])} "
                 f"| {fmt(point['max_drawdown_pct'])} |"
             )
-        lines.append("")
+        lines += [
+            "",
+            "The frontier compounds fixed-stake daily P&L increments; it adds exposure on open "
+            "gains and is not a self-financing replay of H1.",
+            "",
+        ]
     lines += ["## Methods and provenance", ""]
     for name, method in report["methods"].items():
         lines += [f"**{name}:** {method}", ""]

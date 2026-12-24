@@ -4,23 +4,23 @@ Given a Freqtrade backtest trades export (or a list of trade dicts) and a
 Jev `assessments.jsonl` file, computes two trade sets on the *same* trades:
   - baseline: every trade, unchanged.
   - filtered: only trades whose entry candidate had an "approve" assessment
-    that was available strictly before the trade's entry time (no leakage;
-    a late or missing assessment excludes the trade, it does not include it).
+    that was available within the decision window after the signal candle
+    closed (a late or missing assessment excludes the trade, it does not
+    include it).
 
 Freqtrade's own trade records carry no candidate_id (confirm_trade_entry is
 called before the Trade exists, so it cannot attach one to it). This module
-therefore matches each trade to the nearest *preceding* recorded candidate
-for the same pair, within `--max-lag-hours` of the trade's entry time, using
-the candidate payload embedded in each assessment's `input` field. This is an
-approximation of the true candidate-to-trade link, documented here and in
-docs/jev.md; treat unmatched or ambiguous trades conservatively (they count as
-"lost for lack of a timely assessment", never as an assumed approval).
+therefore floors each trade's entry time to the timeframe (`--timeframe`) and
+takes the recorded candidate for the same pair whose signal candle opened one
+step earlier, i.e. closed exactly then, using the candidate payload embedded in
+each assessment's `input` field. No other candle's candidate counts.
 
-The live filter also rejects an approval older than its TTL
-(`assessment_ttl_minutes`, default 60) when the entry is confirmed. That rule
-is off here by default so that existing results stay comparable; pass
-`ttl_minutes` (CLI: `--ttl-minutes`) to apply it, which turns an approval older
-than the TTL at entry time into reason "expired".
+A candidate is recorded only after its signal candle closed, while a backtest
+trade opens exactly at that close. An assessment therefore counts if it became
+available within `--decision-window-minutes` (default 5) after the close: the
+backtest fill approximates the slightly later live fill. The 5 minutes were
+fixed on 2026-12-24, before any evaluation ran. Removing a trade does not
+simulate a re-entry on the next candle.
 
 Net return is measured against a fixed notional (`--wallet`), consistent with
 H1's fixed-stake sizing (ADR-0005) and sq.research.metrics. If `--candles` is
@@ -32,7 +32,9 @@ Run as `python -m sq.research jev-evaluate` (see `sq.research.__main__`).
 
 import argparse
 import json
-from datetime import UTC, datetime, timedelta
+import math
+from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -40,7 +42,8 @@ import pandas as pd
 from sq.jev.protocol import parse_utc, read_jsonl
 from sq.research.metrics import equity_curve, max_drawdown_pct
 
-DEFAULT_MAX_LAG_HOURS = 8.0
+DEFAULT_TIMEFRAME = "4h"
+DEFAULT_DECISION_WINDOW_MINUTES = 5.0
 
 
 # --- loading ---------------------------------------------------------
@@ -73,7 +76,7 @@ def load_assessments(path: Path | str) -> list[dict]:
 
 def _candidate_pool_from_assessments(assessments: list[dict]) -> dict[str, list[dict]]:
     """One entry per candidate_id (the newest by available_at if duplicated),
-    grouped by pair and sorted by signal_candle_time."""
+    grouped by pair and sorted by signal_candle_time, then available_at."""
     best: dict[str, dict] = {}
     for record in assessments:
         candidate_id = record.get("candidate_id")
@@ -103,7 +106,12 @@ def _candidate_pool_from_assessments(assessments: list[dict]) -> dict[str, list[
     for entry in best.values():
         by_pair.setdefault(entry["pair"], []).append(entry)
     for pair_entries in by_pair.values():
-        pair_entries.sort(key=lambda e: e["signal_candle_time"])
+        pair_entries.sort(
+            key=lambda e: (
+                e["signal_candle_time"],
+                e["available_at"] or datetime.min.replace(tzinfo=UTC),
+            )
+        )
     return by_pair
 
 
@@ -113,113 +121,72 @@ MATCH_COLUMNS = ["open_date", "pair", "candidate_id", "reason", "included"]
 def match_trades(
     trades: pd.DataFrame,
     assessments: list[dict],
-    max_lag_hours: float = DEFAULT_MAX_LAG_HOURS,
-    ttl_minutes: float | None = None,
+    timeframe: str = DEFAULT_TIMEFRAME,
+    decision_window_minutes: float = DEFAULT_DECISION_WINDOW_MINUTES,
 ) -> pd.DataFrame:
     """One row per trade (trades sorted by open_date), with a match `reason`
     and `included` flag for the filtered comparison.
 
     reason:
       - "approved": a candidate matched, its newest assessment was available
-        before entry and decided "approve" -> included in the filtered set.
-      - "expired": only with `ttl_minutes`: matched and available before entry,
-        but older than the TTL at entry time (the live filter would block it).
-      - "rejected": matched, available before entry, decision != "approve".
+        within the decision window and decided "approve" -> included in the
+        filtered set.
+      - "rejected": matched, available in time, decision != "approve".
       - "late_or_missing_availability": matched, but the assessment became
-        available at or after the trade's entry time (would be leakage to
-        use it), or has no usable `available_at`.
-      - "no_assessment": no recorded, assessed candidate within
-        `max_lag_hours` of the trade's entry for that pair.
-    Each candidate is matched to at most one trade (candidates strictly older
-    than the trade being matched are never reconsidered for a later trade).
+        available at or after the end of the decision window (would be leakage
+        to use it), or has no usable `available_at`.
+      - "no_assessment": no recorded, assessed candidate for that pair on the
+        candle that closed at the trade's entry candle open.
+    Each candidate is matched to at most one trade.
     """
-    pool = _candidate_pool_from_assessments(assessments)
-    cursors = {pair: 0 for pair in pool}
+    if not 0 < decision_window_minutes < math.inf:
+        raise ValueError(f"decision window must be positive, got {decision_window_minutes}")
+    step = pd.Timedelta(timeframe)
+    window = pd.Timedelta(minutes=decision_window_minutes)
+    # Several ids for one pair and candle (a changed strategy): the newest wins.
+    pool = {
+        (pair, entry["signal_candle_time"]): entry
+        for pair, entries in _candidate_pool_from_assessments(assessments).items()
+        for entry in entries
+    }
     sorted_trades = trades.sort_values("open_date").reset_index(drop=True)
 
     rows = []
     for trade in sorted_trades.itertuples():
-        pair = trade.pair
-        candidates = pool.get(pair, [])
-        idx = cursors.get(pair, 0)
-        best_idx = None
-        while idx < len(candidates) and candidates[idx]["signal_candle_time"] <= trade.open_date:
-            best_idx = idx
-            idx += 1
-        cursors[pair] = idx
-
-        if best_idx is None:
-            rows.append(
-                {
-                    "open_date": trade.open_date,
-                    "pair": pair,
-                    "candidate_id": None,
-                    "reason": "no_assessment",
-                    "included": False,
-                }
-            )
-            continue
-
-        match = candidates[best_idx]
-        lag_hours = (trade.open_date - match["signal_candle_time"]).total_seconds() / 3600
-        if lag_hours > max_lag_hours:
-            rows.append(
-                {
-                    "open_date": trade.open_date,
-                    "pair": pair,
-                    "candidate_id": None,
-                    "reason": "no_assessment",
-                    "included": False,
-                }
-            )
-        elif match["available_at"] is None or match["available_at"] >= trade.open_date:
-            rows.append(
-                {
-                    "open_date": trade.open_date,
-                    "pair": pair,
-                    "candidate_id": match["candidate_id"],
-                    "reason": "late_or_missing_availability",
-                    "included": False,
-                }
-            )
-        elif (
-            ttl_minutes is not None
-            and match["available_at"] + timedelta(minutes=ttl_minutes) < trade.open_date
-        ):
-            rows.append(
-                {
-                    "open_date": trade.open_date,
-                    "pair": pair,
-                    "candidate_id": match["candidate_id"],
-                    "reason": "expired",
-                    "included": False,
-                }
-            )
+        entry_open = trade.open_date.floor(step)
+        match = pool.pop((trade.pair, entry_open - step), None)
+        if match is None:
+            reason = "no_assessment"
+        elif match["available_at"] is None or match["available_at"] >= entry_open + window:
+            reason = "late_or_missing_availability"
         elif match["decision"] != "approve":
-            rows.append(
-                {
-                    "open_date": trade.open_date,
-                    "pair": pair,
-                    "candidate_id": match["candidate_id"],
-                    "reason": "rejected",
-                    "included": False,
-                }
-            )
+            reason = "rejected"
         else:
-            rows.append(
-                {
-                    "open_date": trade.open_date,
-                    "pair": pair,
-                    "candidate_id": match["candidate_id"],
-                    "reason": "approved",
-                    "included": True,
-                }
-            )
+            reason = "approved"
+        rows.append(
+            {
+                "open_date": trade.open_date,
+                "pair": trade.pair,
+                "candidate_id": None if match is None else match["candidate_id"],
+                "reason": reason,
+                "included": reason == "approved",
+            }
+        )
 
     return pd.DataFrame(rows, columns=MATCH_COLUMNS)
 
 
 # --- summary -----------------------------------------------------------
+
+
+def _provenance(assessments: list[dict]) -> list[dict]:
+    """Which model, prompt and strategy versions produced the records, with counts."""
+    keys = ("model", "model_version", "prompt_version", "strategy_version")
+    counts: Counter = Counter()
+    for record in assessments:
+        fields = {**record, "strategy_version": (record.get("input") or {}).get("strategy_version")}
+        counts[tuple(None if fields.get(k) is None else str(fields[k]) for k in keys)] += 1
+    return [{**dict(zip(keys, values, strict=True)), "count": n} for values, n in counts.items()]
 
 
 def _trade_set_summary(trades: pd.DataFrame, wallet: float, candles: pd.DataFrame | None) -> dict:
@@ -253,8 +220,8 @@ def evaluate(
     *,
     wallet: float,
     candles: pd.DataFrame | None = None,
-    max_lag_hours: float = DEFAULT_MAX_LAG_HOURS,
-    ttl_minutes: float | None = None,
+    timeframe: str = DEFAULT_TIMEFRAME,
+    decision_window_minutes: float = DEFAULT_DECISION_WINDOW_MINUTES,
 ) -> dict:
     """Baseline vs. filtered comparison report; see the module docstring."""
     if trades.empty:
@@ -267,20 +234,17 @@ def evaluate(
             "trades_lost_for_lack_of_timely_assessment": 0,
             "rejected_trades": 0,
             "reason_counts": {},
+            "provenance": _provenance(assessments),
         }
 
     sorted_trades = trades.sort_values("open_date").reset_index(drop=True)
-    matches = match_trades(
-        sorted_trades, assessments, max_lag_hours=max_lag_hours, ttl_minutes=ttl_minutes
-    )
+    matches = match_trades(sorted_trades, assessments, timeframe, decision_window_minutes)
 
     filtered_trades = sorted_trades[matches["included"].to_numpy()]
     reason_counts = matches["reason"].value_counts().to_dict()
     skipped = int((~matches["included"]).sum())
     lost_for_lack_of_assessment = int(
-        reason_counts.get("no_assessment", 0)
-        + reason_counts.get("late_or_missing_availability", 0)
-        + reason_counts.get("expired", 0)
+        reason_counts.get("no_assessment", 0) + reason_counts.get("late_or_missing_availability", 0)
     )
 
     return {
@@ -290,6 +254,7 @@ def evaluate(
         "trades_lost_for_lack_of_timely_assessment": lost_for_lack_of_assessment,
         "rejected_trades": int(reason_counts.get("rejected", 0)),
         "reason_counts": {str(k): int(v) for k, v in reason_counts.items()},
+        "provenance": _provenance(assessments),
     }
 
 
@@ -298,8 +263,8 @@ def evaluate(
 
 def _positive_float(text: str) -> float:
     value = float(text)
-    if not value > 0:
-        raise argparse.ArgumentTypeError(f"must be positive, got {text}")
+    if not 0 < value < math.inf:
+        raise argparse.ArgumentTypeError(f"must be positive and finite, got {text}")
     return value
 
 
@@ -311,16 +276,15 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--wallet", type=_positive_float, required=True, help="Fixed notional, e.g. the H1 stake"
     )
-    parser.add_argument("--max-lag-hours", type=float, default=DEFAULT_MAX_LAG_HOURS)
     parser.add_argument(
-        "--ttl-minutes",
-        type=float,
-        default=None,
-        help="Also drop approvals older than this at entry time (live TTL rule; off by default)",
+        "--decision-window-minutes",
+        type=_positive_float,
+        default=DEFAULT_DECISION_WINDOW_MINUTES,
+        help="How long after the signal candle closed an assessment still counts",
     )
     parser.add_argument("--candles", help="Optional Freqtrade datadir for mark-to-market drawdown")
     parser.add_argument("--pair", default="BTC/EUR")
-    parser.add_argument("--timeframe", default="4h")
+    parser.add_argument("--timeframe", default=DEFAULT_TIMEFRAME)
     parser.add_argument("--out")
 
 
@@ -341,8 +305,8 @@ def run(args: argparse.Namespace) -> None:
         assessments,
         wallet=args.wallet,
         candles=candles,
-        max_lag_hours=args.max_lag_hours,
-        ttl_minutes=args.ttl_minutes,
+        timeframe=args.timeframe,
+        decision_window_minutes=args.decision_window_minutes,
     )
     report["generated_at"] = datetime.now(UTC).isoformat()
     text = json.dumps(report, indent=2, sort_keys=False)

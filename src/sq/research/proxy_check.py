@@ -7,9 +7,9 @@ correlation of candle returns, and the median/p95 absolute close deviation in
 basis points. Writes research/experiments/H1/proxy-check.json.
 
 Gate set before the H1 runs: if any pair/timeframe shows return correlation < 0.95
-or median deviation > 50 bps, this script still writes its result (so the
-failure is recorded) but exits non-zero so callers can stop instead of
-continuing to costed evaluation.
+or median deviation > 50 bps (or, added later, overlaps in fewer than 600
+candles), this script still writes its result (so the failure is recorded) but
+exits non-zero so callers can stop instead of continuing to costed evaluation.
 """
 
 import json
@@ -27,6 +27,7 @@ TIMEFRAMES = ["4h", "1d"]
 KRAKEN_LIMIT = 720
 CORRELATION_MIN = 0.95
 MEDIAN_DEVIATION_MAX_BPS = 50.0
+MIN_OVERLAP = 600  # of KRAKEN_LIMIT; the recorded check had 719
 
 
 def fetch_kraken_ohlcv(pair: str, timeframe: str, limit: int) -> pd.DataFrame:
@@ -79,7 +80,8 @@ def passes(result: dict) -> bool:
     if result.get("return_correlation") is None:
         return False
     return (
-        result["return_correlation"] >= CORRELATION_MIN
+        result["n_overlap"] >= MIN_OVERLAP
+        and result["return_correlation"] >= CORRELATION_MIN
         and result["median_abs_deviation_bps"] <= MEDIAN_DEVIATION_MAX_BPS
     )
 

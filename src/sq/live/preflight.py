@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from sq.config import TRACKED_BASE_CONFIG, load_config, load_strategy
-from sq.live import CliArgumentParser, SafeMessageError, cli_error
+from sq.live import CliArgumentParser, SafeMessageError, cli_error, exchange_api_key
 
 # ccxt and Freqtrade are imported inside the I/O functions, so the pure
 # feasibility computation is importable and unit-testable without the image.
@@ -115,8 +115,8 @@ def assess_feasibility(
 ) -> FeasibilityReport:
     """Pure feasibility computation for one (pair, stake, stoploss) profile.
 
-    Assumes Kraken's default convention: the entry (buy) fee is charged in the
-    base currency, deducted from the amount received. Amounts are always
+    Assumes (unverified) that the entry (buy) fee is charged in the base
+    currency and deducted from the amount received. Amounts are always
     rounded DOWN to exchange precision, matching what an order can actually
     request or a wallet can actually hold and later sell. `round_amount`
     defaults to Freqtrade's `amount_to_precision`; tests inject their own.
@@ -137,6 +137,8 @@ def assess_feasibility(
         reasons.append("account fee tier was not verified")
     if require_account_data and market.eur_balance is None:
         reasons.append("account quote-currency balance was not read")
+    if require_account_data and not market.stoploss_on_exchange_supported:
+        reasons.append("exchange-side stoploss is not supported")
 
     entry_amount_requested = stake_eur / market.price
     entry_amount = amount_to_precision(
@@ -175,9 +177,11 @@ def assess_feasibility(
             f"exchange minimum {market.cost_min}: a full stop-out could be rejected"
         )
 
-    if market.eur_balance is not None and market.eur_balance < stake_eur:
+    required_eur = stake_eur * (1 + market.taker_fee)  # the fee may be charged in EUR
+    if market.eur_balance is not None and market.eur_balance < required_eur:
         reasons.append(
-            f"account EUR balance {market.eur_balance} is less than the requested stake {stake_eur}"
+            f"account EUR balance {market.eur_balance} is less than the requested stake "
+            f"{stake_eur} plus its entry fee ({required_eur:.4f})"
         )
 
     exit_fee_quote_eur = exit_value_at_stop_eur * market.taker_fee
@@ -214,7 +218,7 @@ def fetch_market_profile(pair: str, config: dict) -> MarketProfile:
     from freqtrade.exchange.kraken import Kraken
 
     exchange_cfg = config.get("exchange", {})
-    key = exchange_cfg.get("key") or ""
+    key = exchange_api_key(exchange_cfg)
     secret = exchange_cfg.get("secret") or ""
     has_credentials = bool(key) and bool(secret)
 
@@ -275,14 +279,16 @@ def fetch_market_profile(pair: str, config: dict) -> MarketProfile:
         try:
             balance = client.fetch_balance()
             quote = market["quote"]
-            entry = balance.get(quote)
-            if entry is None:
+            # `.F` is Kraken's rewards balance, which Freqtrade adds to the plain one.
+            entries = [balance[code] for code in (quote, f"{quote}.F") if code in balance]
+            if not entries:
                 # ccxt commonly omits zero-balance currencies (as reconcile's
                 # fetch_base_balance handles too): an unfunded key reads as 0.0.
                 eur_balance = 0.0
                 eur_balance_source = f"account balance (fetch_balance; no {quote} entry, 0.0)"
             else:
-                eur_balance = entry.get("free")
+                free = [entry.get("free") for entry in entries]
+                eur_balance = None if None in free else sum(free)
                 eur_balance_source = "account balance (fetch_balance)"
         except Exception as exc:
             eur_balance_source = f"not read (fetch_balance failed: {exc.__class__.__name__})"

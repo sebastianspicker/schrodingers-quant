@@ -139,7 +139,7 @@ def paired_evaluation(
     elif h1_ratio is None:
         ratio_pass = h2_summary["net_return_pct"] > 0
     else:
-        ratio_pass = h2_ratio >= h1_ratio + RATIO_MARGIN
+        ratio_pass = round(h2_ratio - h1_ratio, 4) >= RATIO_MARGIN
     criteria = [
         {
             "id": "H2-1",

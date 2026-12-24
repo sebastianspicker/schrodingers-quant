@@ -30,7 +30,8 @@ It reports, per forward window:
    entry without a signal is an implementation defect. A signal without an
    entry is explained if the bot was in a position (or in the one-candle
    cooldown after an exit); otherwise it is reported for the operator to
-   explain (protection lock, bot stopped, Jev block).
+   explain (protection lock, bot stopped, Jev block). Signal exits that came
+   late or never are listed, also for the operator to explain.
 4. **Order handling**: counts of orders by side and status, so unfilled and
    cancelled entries are visible.
 5. **The forward criteria F1–F4** (docs/forward-test.md) and a verdict:
@@ -429,7 +430,7 @@ def signal_fidelity(
 
     A signal on the candle opening at S is acted on after that candle closes
     at S + step; the backtest fills at the open of the next candle, the bot
-    within that candle. An entry is matched if it opened in [S + step, S + 2 step].
+    within that candle. An entry is matched if it was submitted in [S + step, S + 2 step).
 
     Signals computed on a candle history are undefined for the strategy's
     startup candles; `signals_valid_from` is the first candle with a defined
@@ -472,16 +473,26 @@ def signal_fidelity(
         if signal in acted:
             continue
         acting_time = signal + step
+        submitted = [
+            (t, t.submitted_date if t.submitted_date is not None else t.open_date) for t in trades
+        ]
+        # A pending entry order blocks a new one, so submission time counts.
         in_position = any(
-            t.open_date <= acting_time
+            at <= acting_time
             and (t.close_date is None or t.close_date + step > acting_time)  # incl. cooldown
-            for t in trades
+            for t, at in submitted
+        )
+        filled_later = any(
+            acting_time <= at < acting_time + step and t.open_date >= window_end
+            for t, at in submitted
         )
         entry = {"signal_candle": signal.isoformat(), "acting_time": acting_time.isoformat()}
         if signal in acknowledged:
             explained.append({**entry, "reason": "acknowledged by the operator"})
         elif in_position:
             explained.append({**entry, "reason": "in position or cooldown"})
+        elif filled_later:
+            explained.append({**entry, "reason": "entry submitted, filled after the last candle"})
         elif acting_time + step > window_end:
             explained.append({**entry, "reason": "entry window still open"})
         else:
@@ -497,6 +508,54 @@ def signal_fidelity(
         "signals_without_entry_explained": explained,
         "signals_without_entry_unexplained": unexplained,
     }
+
+
+def exit_fidelity(
+    exit_signals: list[pd.Timestamp],
+    trades: list[PaperTrade],
+    step: pd.Timedelta,
+    *,
+    window_end: pd.Timestamp,
+) -> dict:
+    """Signal exits that came late or never. A position should leave on the
+    first exit signal S whose acting window [S + step, S + 2 step) ends after
+    its entry fill. Reported for the operator to explain; no criterion reads it.
+
+    A signal exit is timed by its submission, any other exit by its fill (a stop
+    order is submitted when it is placed, long before it triggers). An exit at or
+    after `window_end` has not happened yet for this report.
+    """
+    signals = sorted(exit_signals)
+    exits: list[dict] = []
+    late: list[dict] = []
+    for trade in trades:
+        by_signal = trade.exit_reason == "exit_signal"
+        left = trade.close_date
+        if by_signal and trade.exit_submitted_date is not None:
+            left = trade.exit_submitted_date
+        if left is not None and left >= window_end:
+            left, by_signal = None, False
+        until = window_end if left is None else left
+        signal = next(
+            (s for s in signals if s + 2 * step > trade.open_date and s + step <= until), None
+        )
+        delay = None
+        missed = by_signal and signal is None
+        if signal is not None:
+            elapsed = int((until - signal - step) // step)
+            missed = elapsed != 0 if by_signal else elapsed > 0
+            if left is not None or missed:
+                delay = elapsed
+        entry = {
+            "trade_id": trade.id,
+            "exit_reason": trade.exit_reason if left is not None else None,
+            "exit_signal_candle": signal.isoformat() if signal is not None else None,
+            "exit_delay_candles": delay,
+        }
+        exits.append(entry)
+        if missed:
+            late.append(entry)
+    return {"exits": exits, "exits_late_or_missing": late}
 
 
 # --- performance ---------------------------------------------------------------
@@ -858,6 +917,23 @@ def evaluate_criteria(
     }
 
 
+def h2_sample(
+    trades: list[PaperTrade], window: pd.DataFrame, step: pd.Timedelta, *, stopped: bool
+) -> tuple[list[PaperTrade], pd.DataFrame]:
+    """The trades and marking candles H2 is computed on. From the 30th closed
+    trade on they are fixed (the first 30 by close date, marked up to the 30th
+    close); build_report takes F1 and F2 for H2 from the same sample, so later
+    trades and signals cannot flip the verdict. A drawdown stop with 20 to 29
+    closed trades judges the closed ones only."""
+    closed = sorted((t for t in trades if not t.is_open), key=lambda t: t.close_date)
+    if len(closed) >= MIN_TRADES_FOR_JUDGEMENT:
+        sample = closed[:MIN_TRADES_FOR_JUDGEMENT]
+        return sample, window[window["date"] <= sample[-1].close_date.floor(step)]
+    if stopped and len(closed) >= 20:
+        return closed, window
+    return trades, window
+
+
 # --- assembly ---------------------------------------------------------------------
 
 
@@ -877,6 +953,7 @@ def build_report(
     signals_valid_from: pd.Timestamp | None = None,
     acknowledged: list[pd.Timestamp] | None = None,
     initial_capital: float | None = None,
+    exit_signals: list[pd.Timestamp] | None = None,
 ) -> dict:
     step = timeframe_to_timedelta(timeframe)
     quality = market_data.validate(candles, step)
@@ -886,6 +963,9 @@ def build_report(
     validate_trades(trades, pair, timeframe, source.get("strategy"))
     end = candles["date"].iloc[-1] + step
     deferred = sum(t.open_date >= end for t in trades)
+    # Fidelity also sees trades before the window (cooldown) and fills after the
+    # horizon (a submitted entry); nothing else may.
+    all_trades = trades
     trades = at_horizon(trades, end)
     if since is not None and since < candles["date"].iloc[0]:
         raise ReportInputError("window start predates candle history; import the complete history")
@@ -941,13 +1021,18 @@ def build_report(
     execution = execution_report(in_window, candles, step)
     fidelity = signal_fidelity(
         entry_signals if (since is not None or trades) else [],
-        in_window,
+        all_trades,
         step,
         window_start=window_start,
         window_end=window_end,
         signals_valid_from=signals_valid_from,
         acknowledged=acknowledged,
     )
+    if exit_signals is not None:
+        # As recorded, not cut at the horizon: an exit submitted in time may fill after it.
+        ids = {t.id for t in in_window}
+        recorded = [t for t in all_trades if t.id in ids]
+        fidelity.update(exit_fidelity(exit_signals, recorded, step, window_end=window_end))
     fidelity["window_start_source"] = (
         "--since" if since is not None else ("first trade" if trades else "none (no trades yet)")
     )
@@ -965,20 +1050,36 @@ def build_report(
     criteria["criteria"].extend(decision["criteria"])
     if any(c["result"] == "FAIL" for c in decision["criteria"]):
         criteria["verdict"] = "STOP"
-    h2_frame = mark_frame(normalized(in_window, 1000.0), window, step)
+    stopped = any(c["id"] == "F3" and c["result"] == "FAIL" for c in criteria["criteria"])
+    h2_trades, h2_window = h2_sample(in_window, window, step, stopped=stopped)
+    h2_evidence = evaluate_criteria(
+        performance,
+        execution_report(h2_trades, candles, step),
+        signal_fidelity(
+            entry_signals if (since is not None or trades) else [],
+            all_trades,
+            step,
+            window_start=window_start,
+            window_end=h2_window["date"].iloc[-1] + step,
+            signals_valid_from=signals_valid_from,
+            acknowledged=acknowledged,
+        ),
+        max_drawdown_pct=max_drawdown_pct,
+    )
+    h2_frame = mark_frame(normalized(h2_trades, 1000.0), h2_window, step)
     h2_frame["decision_date"] = [
-        t.submitted_date if t.submitted_date is not None else t.open_date for t in in_window
+        t.submitted_date if t.submitted_date is not None else t.open_date for t in h2_trades
     ]
     h2_paired = h2.paired_evaluation(
         h2_frame,
-        window,
+        h2_window,
         1000.0,
         step,
         sizing_candles=candles,
-        closed_trades=performance["closed_trades"]["count"],
-        stopped=any(c["id"] == "F3" and c["result"] == "FAIL" for c in criteria["criteria"]),
+        closed_trades=sum(not t.is_open for t in h2_trades),
+        stopped=stopped,
         evidence_valid=all(
-            c["result"] == "PASS" for c in criteria["criteria"] if c["id"] in ("F1", "F2")
+            c["result"] == "PASS" for c in h2_evidence["criteria"] if c["id"] in ("F1", "F2")
         ),
     )
     if window_start < pd.Timestamp("2026-10-08", tz="UTC"):
@@ -1150,11 +1251,13 @@ def main(argv: list[str] | None = None) -> int:
     repo_root = TRACKED_BASE_CONFIG.parents[1]
 
     trades, order_counts = filled_snapshot(db_path, [pair])
+    # Read the clock first: a candle that closes during the fetch is then not
+    # taken for closed while its row may still be the forming one.
+    now = pd.Timestamp.now(tz="UTC")
     candles = (
         load_candles_file(args.candles) if args.candles else fetch_kraken_candles(pair, timeframe)
     )
     step = timeframe_to_timedelta(timeframe)
-    now = pd.Timestamp.now(tz="UTC")
     candles = closed_candles(candles, step, now)
     market_data.validate(candles, step)
     market_data.require_fresh(candles, step, now)
@@ -1221,6 +1324,7 @@ def main(argv: list[str] | None = None) -> int:
         trades=trades,
         candles=candles,
         entry_signals=entry_signals,
+        exit_signals=signal_times(signals, "exit_long"),
         order_counts=order_counts,
         notional=notional,
         timeframe=timeframe,

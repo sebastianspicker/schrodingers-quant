@@ -25,7 +25,24 @@ This directory holds research records and inputs, no code. The code lives in
   `user_data/backtest_results/`. `experiments/H2/` holds H2's record, which
   says it has not been run yet.
 - `data-manifest.json`: provenance of the proxy OHLCV data (ADR-0002); the H1
-  result files hash it.
+  summary files (`<run>.json`) hash it.
+
+The candle data is not in the repository. To run a backtest from a clean clone,
+download it first (not yet run in the pinned image by this project):
+
+```sh
+docker compose run --rm research freqtrade download-data --exchange binance \
+  --pairs BTC/EUR ETH/EUR --timeframes 4h 1d --timerange 20200101- \
+  --datadir /freqtrade/user_data/data/binance
+```
+
+A later download ends at a different candle, so its files won't match the
+hashes in `data-manifest.json`, and the backtest steps refuse them; they also
+refuse to replace the tracked records. To run on your own download, work on a
+branch that you don't merge: `make research ARGS="manifest --overwrite"` records
+your files, then `make research ARGS="train --overwrite"` runs on them. The
+held-out records can't be replaced by any command.
+
 Every research command is `make research ARGS="<subcommand>"`, which runs
 `python -m sq.research <subcommand>` in the `research` Compose service (no
 argument lists the subcommands). That service uses the pinned image and mounts

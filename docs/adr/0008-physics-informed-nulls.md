@@ -171,6 +171,21 @@ The complete derivation and linked sources are in [physics.md](../physics.md).
   contracts, the full diagnostic rebuild and desktop/mobile browser checks.
   No trading deployment is part of this assessment.
 
+## Corrections (2026-12-24)
+
+- The deflated Sharpe ratio named in the summary is unavailable for this
+  ledger and is not reported.
+- The candle file and the trials ledger are no longer in the repository. The
+  replay check that licenses the nulls and the drift tests run only when
+  `SQ_PROXY_CANDLES` and `SQ_LEDGER` point at them; otherwise, including in
+  CI, they are skipped.
+- The ledger does not hold every evaluation: five counted runs of the
+  superseded compounding configuration are missing. With them the count is 12
+  instead of 7.
+- GARCH-t paths are typically more volatile than the held-out window they were
+  fitted to (median about 60 % a year against 46 %) and the validation window (55 %
+  against 46 %), and calmer than the train window (57 % against 72 %).
+
 ## Glossary
 
 | Term | Meaning here |

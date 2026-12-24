@@ -3,7 +3,7 @@
 const SVG = "http://www.w3.org/2000/svg";
 const PERIODS = { train: "Train", validation: "Validation", heldout: "Held-out" };
 const COSTS = { base: "0.5 % per side", stress: "1.0 % per side" };
-const EXITS = { exit_signal: "10-day low", force_exit: "period end", stop_loss: "−20 % stop" };
+const EXITS = { exit_signal: "10-day low", force_exit: "period end", stop_loss: "−20\u00a0% stop" };
 const K2_FACTOR = 0.6; // H1.md: held-out drawdown ≤ 0.6 × buy-and-hold's
 const TRADE_SCALE = 70; // fixed ±% domain for the trade bars, so runs compare
 const state = { period: "heldout", cost: "base" };
@@ -15,7 +15,8 @@ const notLoaded = { stats: "not loaded", physics: "not loaded" };
 
 const eur = new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const minus = (s) => s.replace("-", "−");
-const pct = (v, signed = true) => minus(`${signed && v > 0 ? "+" : ""}${v.toFixed(1)} %`);
+const pct = (v, signed = true) => minus(`${signed && v > 0 ? "+" : ""}${v.toFixed(1)}\u00a0%`);
+const runName = () => `${PERIODS[state.period]}, ${COSTS[state.cost]}`;
 
 function el(name, attrs = {}, parent) {
   const node = document.createElementNS(SVG, name);
@@ -49,12 +50,6 @@ function drawdowns(values) {
   });
 }
 
-// Buy and hold as plotted: daily marks on H1's closes, ending at the recorded
-// benchmark the table shows (its window ends at 00:00 UTC of its end date).
-function plottedHold(run) {
-  return [...run.buy_hold.slice(0, -1), data.notional_eur * (1 + run.buy_hold_net_return_pct / 100)];
-}
-
 function positionSpans(run) {
   const index = new Map(run.dates.map((d, i) => [d, i]));
   return run.trades.map((t) => [index.get(t.open.slice(0, 10)) ?? 0, index.get(t.close.slice(0, 10)) ?? run.dates.length - 1]);
@@ -65,6 +60,9 @@ function yearTicks(dates) {
   dates.forEach((d, i) => {
     if (d.slice(5) === "01-01" || (i > 0 && d.slice(0, 4) !== dates[i - 1].slice(0, 4))) out.push([i, d.slice(0, 4)]);
   });
+  if (dates[0].slice(5, 7) === "01" && dates[0].slice(8) <= "07" && !out.some(([, y]) => y === dates[0].slice(0, 4))) {
+    out.push([0, dates[0].slice(0, 4)]);
+  }
   if (out.length < 2) {
     dates.forEach((d, i) => {
       if (d.slice(8) === "01" && ["01", "04", "07", "10"].includes(d.slice(5, 7)) && !out.some(([j]) => j === i)) {
@@ -87,7 +85,7 @@ function drawChart(container, run, opts) {
   const m = {
     top: 14,
     right: narrow ? 60 : 72,
-    bottom: opts.spans ? 38 : 24,
+    bottom: opts.spans ? 42 : 24,
     left: narrow ? 52 : 64,
   };
   const w = width - m.left - m.right;
@@ -99,9 +97,11 @@ function drawChart(container, run, opts) {
   const series = opts.series;
   const all = series.flatMap((s) => s.values);
   let lo = Math.min(...all, opts.floor ?? Infinity);
+  if (opts.tight) lo *= 0.95;
   let hi = Math.max(...all, opts.ceil ?? -Infinity);
-  const ticks = niceTicks(lo, hi, narrow ? Math.max(3, opts.tickCount - 1) : opts.tickCount);
-  lo = Math.min(lo, ticks[0]);
+  let ticks = niceTicks(lo, hi, narrow ? Math.max(3, opts.tickCount - 1) : opts.tickCount);
+  if (opts.tight) ticks = ticks.filter((t) => t >= lo);
+  else lo = Math.min(lo, ticks[0]);
   hi = Math.max(hi, ticks[ticks.length - 1]);
   const x = (i) => m.left + (i / (n - 1)) * plotW;
   const y = (v) => m.top + (1 - (v - lo) / (hi - lo)) * h;
@@ -113,15 +113,15 @@ function drawChart(container, run, opts) {
   }
   el("line", { class: "baseline", x1: m.left, x2: m.left + plotW, y1: y(opts.baseline), y2: y(opts.baseline) }, art);
   for (const [i, label] of yearTicks(run.dates)) {
-    el("text", { class: "tick", x: x(i), y: height - 6, "text-anchor": "middle" }, art).textContent = label;
+    el("text", { class: "tick", x: x(i), y: height - 5, "text-anchor": "middle" }, art).textContent = label;
   }
 
   if (opts.spans) {
     const g = el("g", {}, art);
     const top = m.top + h + 6;
-    el("rect", { class: "exposure-track", x: m.left, y: top, width: plotW, height: 5 }, g);
+    el("rect", { class: "flat-track", x: m.left, y: top, width: plotW, height: 8 }, g);
     for (const [a, b] of opts.spans) {
-      el("rect", { class: "exposure", x: x(a), y: top, width: Math.max(1.5, x(b) - x(a)), height: 5 }, g);
+      el("rect", { class: "in-span", x: x(a), y: top, width: Math.max(1.5, x(b) - x(a)), height: 8 }, g);
     }
   }
 
@@ -155,12 +155,18 @@ function drawChart(container, run, opts) {
 
   const cross = el("line", { class: "crosshair", y1: m.top, y2: m.top + h, visibility: "hidden" }, art);
   const dots = series.map((s) => el("circle", { class: `dot ${s.key}`, r: 4, visibility: "hidden" }, art));
-  const hit = el("rect", { class: "hit", x: m.left, y: m.top, width: plotW, height: h, tabindex: "0", role: "img", "aria-label": opts.aria }, svg);
+  const hit = el("rect", { class: "hit", x: m.left, y: m.top, width: plotW, height: h, tabindex: "0", role: "slider", "aria-label": opts.aria, "aria-valuemin": 0, "aria-valuemax": n - 1 }, svg);
   let focusIndex = n - 1;
+  const describe = (i) => {
+    hit.setAttribute("aria-valuenow", i);
+    hit.setAttribute("aria-valuetext", `${run.dates[i]}, ${series.map((s) => `${s.name} ${opts.format(s.values[i], true)}`).join(", ")}, H1 ${inTrade(run, run.dates[i]) ? "in a trade" : "in cash"}`);
+  };
+  describe(focusIndex);
 
-  const show = (i, clientX, clientY) => {
+  const show = (i) => {
     i = Math.max(0, Math.min(n - 1, i));
     focusIndex = i;
+    describe(i);
     cross.setAttribute("x1", x(i));
     cross.setAttribute("x2", x(i));
     cross.setAttribute("visibility", "visible");
@@ -170,7 +176,7 @@ function drawChart(container, run, opts) {
       dots[k].setAttribute("visibility", "visible");
     });
     const box = container.getBoundingClientRect();
-    showTooltip(run, i, series, opts.format, clientX ?? box.left + x(i), clientY ?? box.top + m.top + 20);
+    showTooltip(run, i, series, opts.format, box.left + x(i), box.top + m.top);
   };
   const hide = () => {
     cross.setAttribute("visibility", "hidden");
@@ -181,14 +187,19 @@ function drawChart(container, run, opts) {
     const box = svg.getBoundingClientRect();
     return Math.round(((clientX - box.left - m.left) / plotW) * (n - 1));
   };
-  hit.addEventListener("pointermove", (e) => show(indexAt(e.clientX), e.clientX, e.clientY));
-  hit.addEventListener("pointerleave", hide);
+  // pointerdown first, so that the focus which follows a tap shows the tapped day.
+  hit.addEventListener("pointerdown", (e) => show(indexAt(e.clientX)));
+  hit.addEventListener("pointermove", (e) => show(indexAt(e.clientX)));
+  hit.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "mouse") hide();
+  });
+  hit.addEventListener("pointercancel", hide); // the finger scrolls the page instead
   hit.addEventListener("focus", () => show(focusIndex));
   hit.addEventListener("blur", hide);
   hit.addEventListener("keydown", (e) => {
     const step = e.shiftKey ? 30 : 1;
-    if (e.key === "ArrowRight") show(focusIndex + step);
-    else if (e.key === "ArrowLeft") show(focusIndex - step);
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") show(focusIndex + step);
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") show(focusIndex - step);
     else if (e.key === "Home") show(0);
     else if (e.key === "End") show(n - 1);
     else if (e.key === "Escape") hide();
@@ -197,6 +208,9 @@ function drawChart(container, run, opts) {
   });
 }
 
+// The exit day is no longer "in a trade": the position closes on it.
+const inTrade = (run, d) => run.trades.find((t) => t.open.slice(0, 10) <= d && d < t.close.slice(0, 10));
+
 const tooltip = document.getElementById("tooltip");
 
 function showTooltip(run, i, series, format, cx, cy) {
@@ -204,19 +218,19 @@ function showTooltip(run, i, series, format, cx, cy) {
   tooltip.appendChild(html("div", "date", run.dates[i]));
   for (const s of series) {
     const row = html("div", `row ${s.key}`);
-    row.append(html("i", "swatch"), html("strong", "", format(s.values[i], true)), html("span", "", s.name));
+    row.append(html("strong", "", format(s.values[i], true)), html("span", "", s.name));
     tooltip.appendChild(row);
   }
-  const d = run.dates[i];
-  const trade = run.trades.find((t) => t.open.slice(0, 10) <= d && d <= t.close.slice(0, 10));
-  tooltip.appendChild(html("div", "flag", trade ? `H1 in a trade since ${trade.open.slice(0, 10)}` : "H1 in cash"));
+  const trade = inTrade(run, run.dates[i]);
+  tooltip.appendChild(html("div", "flag", trade ? `● H1 in a trade since ${trade.open.slice(0, 10)}` : "○ H1 in cash"));
   tooltip.hidden = false;
+  // Document coordinates: the tooltip scrolls with its chart.
   const tw = tooltip.offsetWidth;
-  const th = tooltip.offsetHeight;
-  let left = cx + 16;
-  if (left + tw > window.innerWidth - 8) left = cx - tw - 16;
-  tooltip.style.left = `${Math.max(8, left)}px`;
-  tooltip.style.top = `${Math.max(8, Math.min(cy - th / 2, window.innerHeight - th - 8))}px`;
+  const width = document.documentElement.clientWidth;
+  let left = cx + 14;
+  if (left + tw > width - 8) left = cx - tw - 14;
+  tooltip.style.left = `${window.scrollX + Math.max(8, left)}px`;
+  tooltip.style.top = `${window.scrollY + cy}px`;
 }
 
 function hideTooltip() {
@@ -251,19 +265,26 @@ function renderStats(run) {
   const corr = cov / (sd(h1.r) * sd(bh.r));
 
   set("ret", pct(run.net_return_pct));
-  set("b-ret", pct(run.buy_hold_net_return_pct));
+  const closes = (run.buy_hold.at(-1) / data.notional_eur - 1) * 100;
+  const withSub = (field, main, sub) => {
+    set(field, main);
+    root.querySelector(`[data-f="${field}"]`).append(html("span", "sub", sub));
+  };
+  withSub("b-ret", pct(run.buy_hold_net_return_pct), `${pct(closes)} on H1's closes`);
   set("cagr", pct(run.cagr_pct));
   set("b-cagr", pct(run.buy_hold_cagr_pct));
   set("dd", pct(run.mtm_max_drawdown_pct, false));
   set("b-dd", pct(run.buy_hold_max_drawdown_pct, false));
   set("vol", pct(h1.vol, false));
   set("b-vol", pct(bh.vol, false));
-  set("sharpe", fixed(h1.sharpe));
+  const sharpeCi = stats?.runs?.[`${state.period}-${state.cost}`]?.bootstrap_sharpe?.sharpe_ci95;
+  if (Array.isArray(sharpeCi) && ok(...sharpeCi)) withSub("sharpe", fixed(h1.sharpe), `95\u00a0% interval ${fixed(sharpeCi[0])} to ${fixed(sharpeCi[1])}`);
+  else set("sharpe", fixed(h1.sharpe));
   set("b-sharpe", fixed(bh.sharpe));
   set("sortino", fixed(h1.sortino));
   set("b-sortino", fixed(bh.sortino));
   set("calmar", fixed(run.net_return_pct / run.mtm_max_drawdown_pct));
-  set("b-calmar", fixed(run.buy_hold_net_return_pct / run.buy_hold_max_drawdown_pct));
+  withSub("b-calmar", fixed(run.buy_hold_net_return_pct / run.buy_hold_max_drawdown_pct), `${fixed(closes / run.buy_hold_max_drawdown_pct)} on H1's closes`);
   set("beta", `${fixed(beta)}, ${fixed(corr)}`);
 
   const r = run.trades.map((t) => t.return_pct);
@@ -279,15 +300,15 @@ function renderStats(run) {
   set("t", fixed(t));
   set("pf", losses.length ? fixed(sum(wins) / -sum(losses)) : "n/a");
   set("wl", `${wins.length ? pct(mean(wins)) : "n/a"} / ${losses.length ? pct(mean(losses)) : "n/a"}`);
-  set("top2", minus(`${pct(sum(top)).replace(" %", " pp")} / ${pct(sum(r) - sum(top)).replace(" %", " pp")}`));
-  set("hold", `${Math.round(median / 24)} d`);
+  set("top2", minus(`${pct(sum(top)).replace("\u00a0%", "\u00a0pp")} / ${pct(sum(r) - sum(top)).replace("\u00a0%", "\u00a0pp")}`));
+  set("hold", `${Math.round(median / 24)}\u00a0d`);
   set(
     "status",
     !Number.isFinite(t)
       ? `t is not available (n = ${r.length}).`
-      : t < 2
-        ? `t < 2: the mean trade is not distinguishable from zero at conventional levels (n = ${r.length}).`
-        : `t ≥ 2: the mean trade is distinguishable from zero at conventional levels (n = ${r.length}).`,
+      : Math.abs(t) < 2
+        ? `|t| < 2: the mean trade is not distinguishable from zero at conventional levels (n = ${r.length}).`
+        : `|t| ≥ 2: the mean trade is distinguishable from zero at conventional levels (n = ${r.length}).`,
   );
   document.getElementById("stats-range").textContent = `${run.dates[0]} → ${run.dates.at(-1)}`;
   root.classList.remove("is-loading");
@@ -297,7 +318,7 @@ function renderStats(run) {
 const NA = "n/a";
 const ok = (...vs) => vs.every((v) => typeof v === "number" && Number.isFinite(v));
 const sgn = (v, digits, unit = "") => minus(`${v > 0 ? "+" : ""}${v.toFixed(digits)}${unit}`);
-const share = (p) => (ok(p) ? `${(p * 100).toFixed(1)} %` : NA);
+const share = (p) => (ok(p) ? `${(p * 100).toFixed(1)}\u00a0%` : NA);
 
 function assessmentText(s) {
   const mci = s.bootstrap_trades.mean_ci95_pct;
@@ -316,7 +337,7 @@ function assessmentText(s) {
   const verdict = [
     !ok(t)
       ? "The t-statistic of the mean trade is not available."
-      : t < 2
+      : Math.abs(t) < 2
         ? `The mean trade is not distinguishable from zero (t ≈ ${fixed(t, 1)});`
         : `The mean trade is distinguishable from zero (t ≈ ${fixed(t, 1)});`,
     zero === null ? "" : zero ? "the 95 % interval for the mean trade includes zero." : "the 95 % interval for the mean trade excludes zero.",
@@ -329,7 +350,7 @@ function assessmentText(s) {
   return {
     "mean-ci": range(mci, (v) => pct(v)),
     "p-mean": share(s.bootstrap_trades.p_mean_le_zero),
-    "sum-ci": range(sci, (v) => sgn(v, 0, " pp")),
+    "sum-ci": range(sci, (v) => sgn(v, 0, "\u00a0pp")),
     "sharpe-ci": range(shci, (v) => fixed(v)),
     power: ok(pw.trades_needed)
       ? `${pw.trades_needed}${ok(years, pw.trades_per_year_observed) ? ` (≈ ${years >= 10 ? Math.round(years) : years.toFixed(1)} years at ${pw.trades_per_year_observed.toFixed(1)} trades/year)` : ""}`
@@ -337,7 +358,7 @@ function assessmentText(s) {
     "ret-h1": ok(s.strategy.net_return_pct) ? pct(s.strategy.net_return_pct) : NA,
     "ret-rt": rtRet,
     "ret-ce": ok(ce.net_return_pct) ? pct(ce.net_return_pct) : NA,
-    "dd-h1": ok(s.strategy.max_drawdown_pct) ? pct(s.strategy.max_drawdown_pct, false) : NA,
+    "dd-h1": ok(s.strategy.max_drawdown_pct_daily) ? pct(s.strategy.max_drawdown_pct_daily, false) : NA,
     "dd-rt": rtDd,
     "dd-ce": ok(ce.max_drawdown_pct) ? pct(ce.max_drawdown_pct, false) : NA,
     "bench-note":
@@ -354,6 +375,91 @@ function assessmentText(s) {
   };
 }
 
+// One interval row. Positions are percentages of a domain that always contains zero.
+function interval(o) {
+  const fig = html("figure", "iv");
+  const cap = document.createElement("figcaption");
+  cap.append(html("b", "", o.title), " ", html("span", "", o.kind));
+  fig.append(cap);
+  if (!ok(o.a, o.b, o.point, ...(o.other === undefined ? [] : [o.other]))) {
+    fig.append(html("p", "iv-text", "No interval recorded for this run."));
+    return fig;
+  }
+  const values = [0, o.a, o.b, o.point, o.other ?? 0];
+  const span = Math.max(...values) - Math.min(...values);
+  const lo = Math.min(...values) - span * 0.14;
+  const hi = Math.max(...values) + span * 0.14;
+  const x = (v) => ((v - lo) / (hi - lo)) * 100;
+  const sim = o.other !== undefined;
+  const plot = html("div", sim ? "iv-plot iv-two" : "iv-plot");
+  plot.setAttribute("aria-hidden", "true");
+  const add = (cls, vars, text) => {
+    const node = html(text === undefined ? "i" : "span", cls, text);
+    for (const [k, v] of Object.entries(vars)) node.style.setProperty(k, v.toFixed(2));
+    // Labels near an edge grow inwards instead of leaving the plot.
+    if (text !== undefined && vars["--x"] < 12) node.style.transform = "translateX(-20%)";
+    if (text !== undefined && vars["--x"] > 84) node.style.transform = "translateX(-80%)";
+    plot.append(node);
+  };
+  add("iv-zero", { "--x": x(0) });
+  add(sim ? "iv-sim" : "iv-ci", { "--a": x(o.a), "--b": x(o.b) });
+  if (sim) {
+    add("iv-med", { "--x": x(o.median) });
+    add("iv-h1", { "--x": x(o.point) });
+    add("iv-ce", { "--x": x(o.other) });
+    // A long label: it starts next to the zero line, on the side with more room.
+    const right = x(0) <= 50;
+    const label = html("span", `lb lb-sub ${right ? "right" : "left"}`, `□ constant exposure ${o.f(o.other)}`);
+    label.style.setProperty("--x", (x(0) + (right ? 1 : -1)).toFixed(2));
+    plot.append(label);
+  } else add("iv-pt", { "--x": x(o.point) });
+  add("lb lb-top", { "--x": x(o.point) }, sim ? `H1 ${o.f(o.point)}` : o.f(o.point));
+  add("lb lb-end", { "--x": x(o.a) }, o.f(o.a));
+  add("lb lb-end", { "--x": x(o.b) }, o.f(o.b));
+  add("lb lb-zero", { "--x": x(0) }, "zero");
+  const p = html("p", "iv-text");
+  p.append(html("strong", "", o.lead), o.text);
+  fig.append(plot, p);
+  return fig;
+}
+
+function renderIntervals(s) {
+  const bt = s.bootstrap_trades;
+  const rt = s.random_timing;
+  const sh = s.bootstrap_sharpe.sharpe_ci95;
+  const mci = bt.mean_ci95_pct;
+  const inside = (a, b) => (a <= 0 && b >= 0 ? "Zero lies inside." : "Zero lies outside.");
+  const signed = (v) => pct(v);
+  const num2 = (v) => fixed(v);
+  document.getElementById("run-intervals").replaceChildren(
+    interval({
+      title: `Mean trade, ${s.trades.count} trades`,
+      kind: "nominal 95 % confidence interval, bootstrap",
+      a: mci?.[0], b: mci?.[1], point: s.trades.mean_pct, f: signed,
+      lead: mci ? inside(...mci) : "",
+      text: mci
+        ? `Mean ${pct(s.trades.mean_pct)}, interval ${pct(mci[0])} to ${pct(mci[1])}.` +
+          (state.period === "heldout" ? " With 14 skewed trades the real coverage is nearer 83 to 89 %, mainly because the upper end is too low." : "")
+        : "",
+    }),
+    interval({
+      title: "Net return against random timing",
+      kind: "5–95 % simulation range at equal exposure, not a confidence interval",
+      a: rt.net_return_pct?.p5, b: rt.net_return_pct?.p95, median: rt.net_return_pct?.p50,
+      point: s.strategy.net_return_pct, other: s.constant_exposure.net_return_pct, f: signed,
+      lead: `Random timing did at least as well in ${share(rt.p_return_ge_actual)} of trials.`,
+      text: rt.net_return_pct ? `Median ${pct(rt.net_return_pct.p50)}, range ${pct(rt.net_return_pct.p5)} to ${pct(rt.net_return_pct.p95)}.` : "",
+    }),
+    interval({
+      title: "Sharpe ratio",
+      kind: "95 % confidence interval, block bootstrap",
+      a: sh?.[0], b: sh?.[1], point: s.strategy.sharpe, f: num2,
+      lead: sh ? inside(...sh) : "",
+      text: sh ? `Sharpe ${fixed(s.strategy.sharpe)}, interval ${fixed(sh[0])} to ${fixed(sh[1])}.` : "",
+    }),
+  );
+}
+
 function renderAssessment() {
   const status = document.getElementById("assessment-status");
   const tables = document.getElementById("assessment-tables");
@@ -365,6 +471,7 @@ function renderAssessment() {
     return;
   }
   const text = assessmentText(s);
+  renderIntervals(s);
   const set = (field, value) => {
     tables.querySelector(`[data-s="${field}"]`).textContent = value;
   };
@@ -396,7 +503,7 @@ const DASH = "—";
 const at = (o, ...keys) => keys.reduce((a, k) => (a === null || a === undefined ? undefined : a[k]), o);
 const num = (v, digits = 2) => (ok(v) ? fixed(v, digits) : DASH);
 const pc = (v, signed = true) => (ok(v) ? pct(v, signed) : DASH);
-const shr = (v) => (ok(v) ? minus(`${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)} %`) : DASH); // 15 %, 4.2 %
+const shr = (v) => (ok(v) ? minus(`${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}\u00a0%`) : DASH); // 15 %, 4.2 %
 const cnt = (v) => (ok(v) ? (v >= 10 ? String(Math.round(v)) : v.toFixed(1)) : DASH);
 const span95 = (d, f) => (d && ok(d.p50, d.p5, d.p95) ? { mid: f(d.p50), range: `(${f(d.p5)} to ${f(d.p95)})` } : { mid: DASH, range: "" });
 const pair = (r, f) => (Array.isArray(r) && ok(r[0], r[1]) ? `${f(r[0])} to ${f(r[1])}` : DASH);
@@ -439,7 +546,7 @@ function physicsText(p, period, runKey) {
   const cost = String(runKey).split("-")[1];
   const runLabel = `${PERIODS[period] ?? period}, ${COSTS[cost] ?? cost}`;
   const missing = (block) => `No ${block} block in physics.json.`;
-  const span = (f) => (f && f.start && f.end ? `${f.start} → ${f.end}${ok(f.candles) ? `, ${f.candles} candles` : ""}` : "");
+  const span = (f) => (f && f.start && f.end ? `${f.start.slice(0, 10)} → ${f.end.slice(0, 10)}${ok(f.candles) ? `, ${f.candles} candles` : ""}` : "");
 
   const sel = at(p, "stylized_facts", period);
   const full = at(p, "stylized_facts", "full");
@@ -510,7 +617,7 @@ function physicsText(p, period, runKey) {
       ? missing("first_passage")
       : `Unconditional Brownian benchmark for touching the ${ok(stop) ? `${minus(`−${stop} %`)} ` : ""}stop with zero log drift at the held-out window's volatility (${pc(at(fp, "sigma_annualised_pct"), false)} a year)` +
         `${ok(at(fp, "trials")) ? `; ${fp.trials} simulated paths` : ""}. ` +
-        `Observed median holding time: ${ok(at(fp, "observed_median_holding_days")) ? `${cnt(fp.observed_median_holding_days)} days` : DASH}.`,
+        `Observed median holding time (held-out run): ${ok(at(fp, "observed_median_holding_days")) ? `${cnt(fp.observed_median_holding_days)} days` : DASH}.`,
   };
 
   const g = at(p, "growth", runKey);
@@ -547,7 +654,7 @@ function physicsText(p, period, runKey) {
     "l-sharpe": num(at(led, "observed_sharpe_annualised")),
     "l-emax": num(at(led, "expected_max_sharpe_annualised")),
     "l-dsr": shr(at(led, "deflated_sharpe_probability")),
-    entries: (at(led, "entries") ?? []).map((e) => `${at(e, "id") ?? DASH} · ${at(e, "kind") ?? DASH}${at(e, "counted") === false ? " (not counted)" : ""}`),
+    entries: (at(led, "entries") ?? []).map((e) => `${at(e, "id") ?? DASH} · ${String(at(e, "kind") ?? DASH).replace(/_/g, " ")}${at(e, "counted") === false ? " (not counted)" : ""}`),
     note: !led ? missing("ledger") : at(led, "note") ?? "",
   };
 
@@ -606,7 +713,7 @@ function renderPhysics() {
 
   set("calib-protocol", t.calib.protocol);
   set("calib-note", t.calib.note);
-  fill("physics-calib-body", t.calib.rows, 8, (r) => [r.label, r.reach, r.years, r.perYear, r.f3, r.p1, r.p2, r.go]);
+  fill("physics-calib-body", t.calib.rows, 8, (r) => [r.label, r.go, r.reach, r.years, r.perYear, r.f3, r.p1, r.p2]);
 
   set("fp-note", t.firstPassage.note);
   fill("physics-fp-body", t.firstPassage.rows, 4, (r) => [r.days, r.analytic, r.simulated, r.bridge]);
@@ -624,12 +731,37 @@ function renderPhysics() {
   list.textContent = "";
   for (const entry of t.ledger.entries) list.appendChild(html("li", "", entry));
 
+  renderAnswers();
   status.hidden = true;
   body.hidden = false;
 }
 
+// The few answers above the full tables: the same recorded values, drawn.
+function renderAnswers() {
+  const key = `${state.period}-${state.cost}`;
+  const shares = (id, models, field, none) => {
+    const list = document.getElementById(id);
+    list.textContent = "";
+    for (const m of Object.values(models ?? {})) {
+      const bar = document.createElement("i");
+      bar.setAttribute("aria-hidden", "true");
+      bar.style.setProperty("--w", `${(at(m, field) ?? 0) * 100}%`);
+      const li = html("li");
+      li.append(html("span", "", at(m, "label") ?? DASH), html("b", "", shr(at(m, field))), bar);
+      list.append(li);
+    }
+    if (!list.children.length) list.append(html("li", "", none));
+  };
+  shares("answer-null", at(physics, "null_models", key, "models"), "share_return_ge", "No null-model run for this cost level.");
+  shares("answer-go", at(physics, "forward_calibration", "models"), "share_go", "No calibration in physics.json.");
+  document.getElementById("answer-stop").textContent = shr(at(physics, "first_passage", "analytic", "30"));
+  const kelly = at(physics, "growth", key, "trade_level", "kelly", "kelly_ci95");
+  document.getElementById("answer-kelly").textContent = pair(kelly, (v) => num(v));
+}
+
 function renderTrades(run) {
-  document.getElementById("trades-title").textContent = `Trades (${run.trades.length})`;
+  document.getElementById("trades-title").textContent = `Trades (${run.trades.length}), ${runName()}`;
+  document.getElementById("force-note").hidden = !run.trades.some((t) => t.exit === "force_exit");
   const body = document.getElementById("trades-body");
   body.textContent = "";
   run.trades.forEach((t, i) => {
@@ -644,14 +776,22 @@ function renderTrades(run) {
     const barCell = html("td");
     barCell.setAttribute("aria-hidden", "true");
     barCell.appendChild(bar);
-    const exit = html("td", "exit", EXITS[t.exit] ?? t.exit.replace(/_/g, " "));
-    exit.title = t.exit;
+    const why = EXITS[t.exit] ?? t.exit.replace(/_/g, " ");
+    const exit = html("td", "c-why", why);
+    const entry = html("td", "", t.open);
+    entry.append(html("span", "narrow", `→\u00a0${t.close.replace(" ", "\u00a0")}, ${why.replace(" ", "\u00a0")}`)); // phones have no room for the exit columns
+    const ret = html("td", "num", pct(t.return_pct));
+    if (t.exit === "force_exit") {
+      const mark = html("span", "", "\u00a0†");
+      mark.setAttribute("aria-hidden", "true");
+      ret.append(mark, html("span", "visually-hidden", ", closed at period end"));
+    }
     tr.append(
       html("td", "num", String(i + 1)),
-      html("td", "", t.open),
-      html("td", "", t.close),
-      html("td", "num", held < 48 ? `${Math.round(held)} h` : `${Math.round(held / 24)} d`),
-      html("td", `num${t.return_pct < 0 ? " neg" : ""}`, pct(t.return_pct)),
+      entry,
+      html("td", "c-exit", t.close),
+      html("td", "num", held < 48 ? `${Math.round(held)}\u00a0h` : `${Math.round(held / 24)}\u00a0d`),
+      ret,
       barCell,
       exit,
     );
@@ -659,44 +799,74 @@ function renderTrades(run) {
   });
 }
 
+// An optional block that cannot be rendered says so; it never takes the charts with it.
+function optional(fn, statusId, bodyId, name) {
+  try {
+    fn();
+  } catch (err) {
+    document.getElementById(bodyId).hidden = true;
+    const status = document.getElementById(statusId);
+    status.hidden = false;
+    status.textContent = `${name} could not be shown (${err.message}).`;
+  }
+}
+
+function renderRunNames() {
+  for (const node of document.querySelectorAll("[data-run]")) node.textContent = runName();
+}
+
+// Shows the chosen run, or says why it cannot; never the figures of another run.
 function render() {
   if (!data) return;
-  const run = data.runs[`${state.period}-${state.cost}`];
+  hideTooltip();
   syncControls();
-  const heldout = state.period === "heldout";
-  const first = run.dates[0];
-  const last = run.dates[run.dates.length - 1];
-  document.getElementById("equity-sub").textContent =
-    `${PERIODS[state.period]}, ${first} → ${last}; H1 ${COSTS[state.cost]}, buy and hold 0.5 % per side ending at the recorded benchmark; daily marks.`;
+  renderRunNames();
+  try {
+    renderRun(data.runs[`${state.period}-${state.cost}`]);
+  } catch (err) {
+    showError(`Could not show this run (${err.message}).`);
+  }
+}
+
+function renderRun(run) {
+  if (!run) throw new Error("not in equity-curves.json");
+  document.querySelector(".trades").hidden = false;
+  renderCharts();
   renderStats(run);
   renderTrades(run);
-  renderAssessment();
-  renderPhysics();
+  optional(renderAssessment, "assessment-status", "assessment-tables", "statistics.json");
+  optional(renderPhysics, "physics-status", "physics-body", "physics.json");
+}
 
-  const hold = plottedHold(run);
-  const equity = document.getElementById("equity-chart");
-  drawChart(equity, run, {
+function renderCharts() {
+  if (!data) return;
+  const run = data.runs[`${state.period}-${state.cost}`];
+  const focused = document.activeElement?.closest?.(".chart")?.id;
+  const heldout = state.period === "heldout";
+  document.getElementById("equity-sub").textContent =
+    `${runName()}, ${run.dates[0]} → ${run.dates.at(-1)}; buy and hold at 0.5\u00a0% per side; daily marks.`;
+  drawChart(document.getElementById("equity-chart"), run, {
     series: [
       { key: "strategy", name: "H1", values: run.strategy },
-      { key: "hold", name: "Buy and hold", values: hold },
+      { key: "hold", name: "buy and hold", values: run.buy_hold },
     ],
     spans: positionSpans(run),
     baseline: 1000,
+    tight: true,
     tickCount: 5,
     endLabels: true,
     format: (v) => eur.format(v),
-    aria: `Equity chart, ${PERIODS[state.period]} period: H1 ends at ${eur.format(run.strategy.at(-1))}, buy and hold at ${eur.format(hold.at(-1))}. Use the arrow keys to read daily values.`,
+    aria: `Equity, ${runName()}: H1 ends at ${eur.format(run.strategy.at(-1))}, buy and hold at ${eur.format(run.buy_hold.at(-1))}. Arrow keys read daily values.`,
   });
 
   const limit = heldout && state.cost === "base" ? -K2_FACTOR * run.buy_hold_max_drawdown_pct : undefined;
   document.getElementById("drawdown-sub").textContent =
-    "Daily marks, so troughs can be shallower than the 4h figures in the table." +
-    (limit === undefined ? "" : " Dashed: the K2 limit.");
-  const drawdown = document.getElementById("drawdown-chart");
-  drawChart(drawdown, run, {
+    `${runName()}. Daily marks, so troughs can be shallower than the 4h figures in the table.` +
+    (limit === undefined ? "" : " Dotted: the K2 limit.");
+  drawChart(document.getElementById("drawdown-chart"), run, {
     series: [
       { key: "strategy", name: "H1", values: drawdowns(run.strategy) },
-      { key: "hold", name: "Buy and hold", values: drawdowns(hold) },
+      { key: "hold", name: "buy and hold", values: drawdowns(run.buy_hold) },
     ],
     baseline: 0,
     ceil: 0,
@@ -704,9 +874,10 @@ function render() {
     limit,
     tickCount: 3,
     area: true,
-    format: (v, exact) => (Math.abs(v) < 0.05 ? "0 %" : minus(`${v.toFixed(exact ? 1 : 0)} %`)),
-    aria: `Drawdown chart, ${PERIODS[state.period]} period. Use the arrow keys to read daily values.`,
+    format: (v, exact) => (Math.abs(v) < 0.05 ? "0\u00a0%" : minus(`${v.toFixed(exact ? 1 : 0)}\u00a0%`)),
+    aria: `Drawdown, ${runName()}. Arrow keys read daily values.`,
   });
+  if (focused) document.querySelector(`#${focused} .hit`).focus({ preventScroll: true });
 }
 
 function syncControls() {
@@ -742,10 +913,14 @@ function showError(message) {
     chart.appendChild(html("p", "chart-state error", message));
   }
   document.querySelector(".trades").hidden = true;
-  renderAssessment();
-  renderPhysics();
+  for (const cell of document.querySelectorAll("#stats [data-f]")) cell.textContent = "—";
+  document.getElementById("stats-range").textContent = "";
+  for (const b of document.querySelectorAll(".choice button")) b.disabled = !data;
+  document.getElementById("stats").classList.remove("is-loading");
+  optional(renderAssessment, "assessment-status", "assessment-tables", "statistics.json");
+  optional(renderPhysics, "physics-status", "physics-body", "physics.json");
   document.querySelector('#stats [data-f="status"]').textContent =
-    "No run loaded. The decision table under Protocol comes from the experiment record and is unaffected.";
+    "No run loaded. The decision rule above comes from the experiment record and is unaffected.";
 }
 
 for (const group of document.querySelectorAll(".choice")) {
@@ -755,7 +930,9 @@ for (const group of document.querySelectorAll(".choice")) {
       if (state[group.dataset.key] === b.dataset.value) return;
       state[group.dataset.key] = b.dataset.value;
       writeUrl();
+      syncControls();
       render();
+      document.getElementById("announce").textContent = `Showing ${runName()}.`;
     });
     b.addEventListener("keydown", (e) => {
       const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -774,7 +951,15 @@ window.addEventListener("resize", () => {
   if (window.innerWidth === lastWidth) return; // mobile URL-bar resizes change only the height
   lastWidth = window.innerWidth;
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => render(), 120);
+  resizeTimer = setTimeout(() => {
+    hideTooltip();
+    renderCharts();
+  }, 120);
+});
+
+// A printed page shows the folded tables too.
+window.addEventListener("beforeprint", () => {
+  for (const d of document.querySelectorAll("details")) d.open = true;
 });
 
 readUrl();
@@ -804,11 +989,9 @@ Promise.all([
     data = json;
     stats = statistics;
     physics = diagnostics;
-    try {
-      render();
-    } catch (err) {
-      showError(`Could not render the page (${err.message}).`); // loaded fine: a render bug, not a data problem
-    }
+    render();
+    // The data changed the page's height: go to the linked section again.
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   },
   (err) =>
     showError(

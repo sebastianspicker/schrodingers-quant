@@ -1,15 +1,21 @@
 #!/bin/sh
 # Assemble the GitHub Pages demo in build/pages: the static files in pages/
-# plus the recorded H1 equity curves (make research ARGS=equity-curves) and
-# their statistical assessment (make stats) and, when present, the market-structure
-# diagnostics (physics.json).
+# plus the recorded H1 equity curves, their statistical assessment (make stats)
+# and, when present, the market-structure diagnostics (physics.json).
 set -eu
 
 ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 OUT="$ROOT_DIR/build/pages"
+MARKER="$OUT/.sq-pages-build"
 
+# Replace only a directory that an earlier run of this script created.
+if [ -L "$OUT" ] || { [ -e "$OUT" ] && [ ! -f "$MARKER" ]; }; then
+  echo "pages/build.sh: $OUT has no $(basename "$MARKER") marker, so this script did not create it (or an older version did); move it away and run again" >&2
+  exit 1
+fi
 rm -rf "$OUT"
 mkdir -p "$OUT/data"
+: >"$MARKER"
 cp "$ROOT_DIR/pages/index.html" "$OUT/"
 cp -R "$ROOT_DIR/pages/assets" "$OUT/"
 rm -rf "$OUT/assets/screenshots"

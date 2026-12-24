@@ -54,13 +54,15 @@ the upgrade lists (`APT::Periodic::Update-Package-Lists "1";` and
 `APT::Periodic::Unattended-Upgrade "1";`). Security updates then apply
 automatically. A reboot after a kernel update is not automated by this
 runbook: check `/var/run/reboot-required` periodically. The soak checklist
-includes a reboot drill either way.
+includes a reboot drill either way. Packages from Docker's own repository (§1.5)
+are not covered: install their updates by hand once a month with
+`sudo apt update && sudo apt upgrade`.
 
 A minimal image lacks tools that the checkout and the host scripts use. Install
 them now (`restic` is only needed for the optional offsite backup in §5):
 
 ```sh
-sudo apt install -y git sqlite3 python3 openssl restic
+sudo apt install -y git make sqlite3 python3 openssl restic
 ```
 
 ### 1.2 Time sync
@@ -71,7 +73,7 @@ Matching the host avoids off-by-hours confusion when you correlate host and
 container logs, and when you read the systemd timer `OnCalendar=` times below.
 
 ```sh
-timedatectl set-timezone UTC
+sudo timedatectl set-timezone UTC
 timedatectl status   # NTP synchronized: yes
 ```
 
@@ -82,16 +84,17 @@ Before you disable password login, confirm that your public key is already in
 *second* session successfully before closing the first. Otherwise you can lock
 yourself out.
 
-In `/etc/ssh/sshd_config` (or a drop-in under `/etc/ssh/sshd_config.d/`):
+Use a drop-in that sorts first: `sshd` keeps the first value it reads, and the
+drop-ins, including those of the provider's image, come before the main file.
 
-```
+```sh
+sudo tee /etc/ssh/sshd_config.d/00-hardening.conf >/dev/null <<'EOF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
-```
-
-```sh
-sudo systemctl reload ssh
+EOF
+sudo sshd -t && sudo systemctl reload ssh
+sudo sshd -T | grep -Ei 'passwordauth|kbdinteractive|permitroot'   # three times no
 ```
 
 ### 1.4 Firewall: deny all inbound traffic except SSH
@@ -102,7 +105,8 @@ Using `nftables` (the Debian 13 default):
 sudo apt install -y nftables
 sudo tee /etc/nftables.conf >/dev/null <<'EOF'
 #!/usr/sbin/nft -f
-flush ruleset
+table inet filter
+delete table inet filter
 
 table inet filter {
   chain input {
@@ -113,9 +117,6 @@ table inet filter {
     ip protocol icmp accept
     ip6 nexthdr icmpv6 accept
   }
-  chain forward {
-    type filter hook forward priority 0; policy drop;
-  }
   chain output {
     type filter hook output priority 0; policy accept;
   }
@@ -123,6 +124,13 @@ table inet filter {
 EOF
 sudo systemctl enable --now nftables
 ```
+
+The file replaces only its own table. Docker keeps its rules in the same ruleset,
+so never run `nft flush ruleset` on this host; stopping or restarting
+`nftables.service` does the same. If it happened, run
+`sudo systemctl restart docker` to restore Docker's rules. Apply later edits with
+`sudo nft -f /etc/nftables.conf`. There is deliberately no `forward` chain
+either: with `policy drop` it would block all traffic of the containers.
 
 There is deliberately no rule opening port 8080. The Freqtrade API is never
 published beyond `127.0.0.1` (see §3), so it needs no inbound firewall rule:
@@ -167,9 +175,41 @@ sudo usermod -aG docker sq
 write to the bind-mounted `user_data/runtime` (the bot creates
 `dry-run.sqlite`, the host scripts write backups and reports). If `getent`
 prints a line, uid 1000 already belongs to another account (often the
-provider's default user). Create `sq` without `--uid`, check `id sq`, and set
-`user: "<uid>:<gid>"` for the `freqtrade` service in `compose.vps.yaml` so the
-container runs as `sq`.
+provider's default user). Create `sq` without `--uid`, check `id sq`, and give
+every service that writes to `user_data/runtime` that user. In §2, use this as the
+complete `compose.vps.yaml` instead of the copied example:
+
+```yaml
+services:
+  freqtrade:
+    user: "<uid>:<gid>"
+    environment: {HOME: /home/ftuser}
+    ports:
+      - "127.0.0.1:8080:8080"
+    command:
+      - trade
+      - --config
+      - /freqtrade/config/base.json
+      - --config
+      - /freqtrade/config/local/vps.json
+      - --config
+      - /freqtrade/config/local/secrets.json
+  tools:
+    user: "<uid>:<gid>"
+    environment: {HOME: /home/ftuser}
+  jev-worker:
+    user: "<uid>:<gid>"
+    environment: {HOME: /home/ftuser}
+```
+
+`HOME` stays that of the image's own user because Freqtrade is installed below it.
+After the image pull in §2, check that the other uid can load it:
+
+```sh
+sudo -u sq docker compose run --rm tools python -c "import freqtrade"
+```
+
+This variant is untested.
 
 `sq` runs the systemd units in §4 and owns the checkout. It does not need
 sudo. Operators log in with their own account and use `sudo -iu sq`, or run
@@ -213,8 +253,8 @@ openssl rand -base64 18   # api_server password
 openssl rand -base64 24   # api_server ws_token
 ```
 
-`make validate-local` then checks base → `vps.json` → `secrets.json` and fails
-on any empty or placeholder credential.
+Set the dead-man's-switch check to a period of 5 minutes, the interval of
+`sq-health.timer`, and a grace time of 10 minutes.
 
 Create `/etc/schrodingers-quant/ops.env` (mode 600, owned by `sq`) for the
 host-side scripts in `ops/`. See §4 for how it is used; it holds
@@ -231,7 +271,7 @@ FREQTRADE_API_USERNAME=<same as config/local/secrets.json api_server.username>
 FREQTRADE_API_PASSWORD=<same as config/local/secrets.json api_server.password>
 # Optional, only if backups should also push offsite:
 #RESTIC_REPOSITORY=...
-#RESTIC_PASSWORD=...
+#RESTIC_PASSWORD=<openssl rand -hex 32>
 EOF
 sudo chmod 600 /etc/schrodingers-quant/ops.env
 ```
@@ -268,12 +308,26 @@ image pull on a small VPS can exceed:
 sudo -u sq docker compose pull
 ```
 
+Then check the config layers base → `vps.json` → `secrets.json`. This fails on
+any empty or placeholder credential:
+
+```sh
+cd /opt/schrodingers-quant && sudo -u sq make validate-local
+```
+
 Then install and enable the systemd units (§4), which run
 `docker compose up -d` for you. To start manually first, for verification:
 
 ```sh
 sudo -u sq docker compose up -d
 sudo -u sq docker compose ps
+```
+
+Check that a container can reach the exchange through the firewall of §1.4:
+
+```sh
+sudo -u sq docker compose run --rm --entrypoint curl freqtrade \
+  -fsS https://api.kraken.com/0/public/Time
 ```
 
 The container starts with the bot in the `stopped` state
@@ -302,7 +356,7 @@ through the firewall. Reach it from an operator machine through an SSH local
 port forward:
 
 ```sh
-ssh -L 8080:127.0.0.1:8080 sq@<vps-host>
+ssh -L 8080:127.0.0.1:8080 <your-sudo-user>@<vps-host>
 # then, from the operator machine:
 curl -s -u "$API_USER:$API_PASS" http://127.0.0.1:8080/api/v1/health
 ```
@@ -349,6 +403,24 @@ otherwise every offsite push fails. Skip this when backups stay local.
 sudo -u sq sh -c 'set -a; . /etc/schrodingers-quant/ops.env; set +a; restic init'
 ```
 
+Before enabling `sq-forward-report.timer`, know two things about the daily forward
+report, which reads `/etc/schrodingers-quant/ops.env` if present:
+
+- `SQ_FORWARD_ARGS`: extra arguments for the report, word-split by systemd.
+  Set the forward window's start and initial account capital when the soak
+  begins, for example
+  `SQ_FORWARD_ARGS="--since 2026-10-15 --initial-capital 10"`. Keep the quotes:
+  the restic commands in this runbook read the file as a shell script.
+  Public candles are archived automatically in runtime/market-data.sqlite;
+  a manual candle file is only needed for verified historical imports/repair.
+  Without `--since`, the diagnostic window starts at the first order, so earlier
+  missed entries cannot be tested. Use an explicit start for the soak.
+- The report is written by the container's user (`ftuser`, uid 1000), which is
+  also `sq` when §1.6 was followed. `ops/forward_record.py` creates the
+  `user_data/runtime/reports` directory itself. A `PermissionError` in the journal
+  means that `sq` is not uid 1000 and the container does not run as `sq`
+  (see §1.6).
+
 Copy the unit files and enable them:
 
 ```sh
@@ -364,11 +436,11 @@ sudo systemctl enable --now sq-health.timer sq-backup.timer sq-retention.timer \
 | Unit | Purpose | Schedule |
 | --- | --- | --- |
 | `schrodingers-quant.service` | `docker compose up -d` at boot; `systemctl start/stop/status` interface | boot, on demand |
-| `sq-health.timer` → `sq-health.service` | `ops/health_ping.py`: bot heartbeat and disk check, pings the dead-man's switch | every 5 minutes |
+| `sq-health.timer` → `sq-health.service` | `ops/health_ping.py`: bot heartbeat, candle age, disk and last-backup check, pings the dead-man's switch | every 5 minutes |
 | `sq-backup.timer` → `sq-backup.service` | `ops/backup.sh`: SQLite snapshot and config bundle, optional restic push | daily, 03:15 UTC |
-| `sq-retention.timer` → `sq-retention.service` | `ops/retention.sh --apply`: prune dangling Docker images and superseded `freqtradeorg/freqtrade` images (never the digest pinned in `compose.yaml`) | weekly |
+| `sq-retention.timer` → `sq-retention.service` | `ops/retention.sh --apply`: remove superseded `freqtradeorg/freqtrade` images (never the digest pinned in `compose.yaml`) | weekly |
 | `sq-forward-report.timer` → `sq-forward-report.service` | `ops/forward_report.sh`: forward paper-test report (`sq.live.forward`) | daily, 04:15 UTC |
-| `sq-alert@.service` | `health_ping.py --fail "<unit> failed"`, triggered by the above via `OnFailure=` | on failure of any of the above |
+| `sq-alert@.service` | `health_ping.py --fail "<unit> failed"`, triggered via `OnFailure=`, retried every minute until delivered | on failure of any of the above except the health check |
 
 `sq-forward-report.service` runs the read-only forward report in the tools
 container (see [forward test](../docs/forward-test.md)) after the backup and
@@ -400,27 +472,33 @@ so copying an old report does not refresh it. Other failed jobs still need
 their own persistent monitor checks if they must stay failed independently of
 the bot heartbeat.
 
-Two settings for it, both in `/etc/schrodingers-quant/ops.env`, which the unit
-reads if present:
+The health check also asks the API for the newest 4h candle and fails when it
+opened more than 8.5 hours ago, because Freqtrade completes its cycles without
+market data too. Two optional settings in `/etc/schrodingers-quant/ops.env`:
 
-- `SQ_FORWARD_ARGS`: extra arguments for the report, word-split by systemd.
-  Set the forward window's start and initial account capital when the soak
-  begins, for example `SQ_FORWARD_ARGS=--since 2026-10-15 --initial-capital 10`.
-  Public candles are archived automatically in runtime/market-data.sqlite;
-  a manual candle file is only needed for verified historical imports/repair.
-  Without `--since`, the diagnostic window starts at the first order, so earlier
-  missed entries cannot be tested. Use an explicit start for the soak.
-- The report is written by the container's user (`ftuser`, uid 1000), which is
-  also `sq` when §1.6 was followed, so `sq` already owns the directory. Create
-  it once before the first run:
-  `cd /opt/schrodingers-quant && sudo -u sq mkdir -p user_data/runtime/reports user_data/runtime/jev`.
-  A `PermissionError` in the journal on the first run means this step was
-  skipped, or `sq` is not uid 1000 and the container does not run as `sq`
-  (see §1.6).
+- `HEALTH_CANDLE_PAIR` (default `BTC/EUR`): a pair the bot trades. An empty value
+  (`HEALTH_CANDLE_PAIR=`) switches the check off.
+- `HEALTH_CANDLE_MAX_AGE_SECONDS` (default 30600).
 
-Each of the scheduled units sets `OnFailure=sq-alert@%n.service`, so a
-failure of the unit itself, not just an unhealthy bot, also reaches the same
-dead-man's switch. Check status and logs with:
+The response field (`data_stop_ts`) was checked against the 2026.8 source, not yet
+on a running bot.
+
+So that a missing or failing backup keeps the monitor failed, run a backup once by
+hand (`sudo -u sq /opt/schrodingers-quant/ops/backup.sh`) and then add:
+
+```sh
+HEALTH_BACKUP_STAMP=/opt/schrodingers-quant/user_data/runtime/.backup-last-success
+HEALTH_BACKUP_MAX_AGE_SECONDS=129600
+```
+
+`ops/backup.sh` writes the time to that file as its last step, after the restic
+push if one is configured. A missing, unreadable or more than 36 hours old time
+is unhealthy; the check is off while `HEALTH_BACKUP_STAMP` is unset.
+
+Each of the scheduled units except `sq-health.service` sets
+`OnFailure=sq-alert@%n.service`, so a failure of the unit itself, not just an
+unhealthy bot, also reaches the same dead-man's switch. The health check pings
+`/fail` itself; if it cannot run at all, the missing ping raises the alarm. Check status and logs with:
 
 ```sh
 systemctl status schrodingers-quant.service sq-health.timer sq-backup.timer sq-retention.timer sq-forward-report.timer
@@ -456,15 +534,78 @@ When set, each push is tagged `sq-backup` and the retention `restic forget`
 only ever considers snapshots with that tag, grouped by host and tags; older
 untagged snapshots already in the repository are kept and must be pruned by
 hand. Without restic, backups stay local under `user_data/runtime/backups/`,
-and only the last 7 are kept by default.
+and only the last 7 are kept by default. Keep the restic password and the
+repository address outside the VPS too, for example in a password manager:
+without them the offsite backups cannot be read once the host is gone.
+
+A backup root that already holds
+something else, such as the `lost+found` of its own filesystem, is never pruned:
+if it is only for these backups, create the `.sq-backup-root` file in it by hand.
 
 Each backup holds every `*.sqlite` in `user_data/runtime/` (`dry-run.sqlite`,
 `market-data.sqlite` once the forward report has run, and `live.sqlite` once
-the live overlay has run) plus the Jev JSONL records. A backup directory
+the live overlay has run) plus the Jev JSONL records, the tracked config,
+`compose.vps.yaml` and the forward reports. A backup directory
 therefore usually holds more than one database, and a restore needs the trade
 database's name: `ops/restore.sh --local <backup-dir> --db dry-run.sqlite`
 (`--db live.sqlite` in live mode). Without `--db` the restore refuses and lists
 the databases it found.
+
+### Recover on a new host
+
+For a lost host, from the restic repository. These steps have not been rehearsed.
+
+1. Make sure the old host is off, so that two bots never run at once.
+2. Follow §1 and §2 on the new host up to the image pull. Put the kept
+   `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` into `ops.env`, and a `#` before every
+   line in it that still holds a `<…>` placeholder: the shell reads this file in
+   step 3 and stops at such a line. Leave out the two files in `config/local/` and
+   `make validate-local`, and do not start the stack.
+3. Fetch the snapshot and take the local config and the Compose overlay from it,
+   because `ops/restore.sh` restores databases and evidence only:
+
+   ```sh
+   sudo -iu sq
+   cd /opt/schrodingers-quant
+   umask 077
+   set -a; . /etc/schrodingers-quant/ops.env; set +a
+   restic snapshots --tag sq-backup   # note the ID of the newest one
+   restic restore <snapshot-id> --target /home/sq/recovery
+   find /home/sq/recovery -path '*/config/local/*.json' -exec cp {} config/local/ \;
+   find /home/sq/recovery -name compose.vps.yaml -exec cp {} . \;
+   make validate-local
+   make validate-stack
+   ```
+
+   The bot runs the layers that `compose.vps.yaml` lists, not those of the
+   restored database. **In live mode, check that its `command` contains
+   `config/live.json`**: otherwise a dry-run bot starts and nobody manages the open
+   position. Older snapshots do not hold this file; then add the
+   line by hand ([live pilot](../docs/live-pilot.md#2-config-layering-on-the-vps)),
+   and the Jev overlay if you used it.
+4. In the same shell, restore the trade database (`--db live.sqlite` in live mode)
+   with its reports and market data. Leave out `--with-evidence` if the backup is
+   older than the first forward report:
+
+   ```sh
+   ops/restore.sh --restic <snapshot-id> --db dry-run.sqlite --with-evidence
+   ```
+
+   The bot is then running in the `stopped` state.
+5. Jev records, if you use them, are in the `jev/` directory of the fetched
+   snapshot; copy them to `user_data/runtime/jev/` by hand. Then delete the fetched
+   snapshot, which holds the secrets in cleartext, and leave the shell:
+
+   ```sh
+   rm -r /home/sq/recovery
+   exit
+   ```
+
+6. Complete `ops.env`, which no backup holds: the ping URL, the API credentials
+   from `config/local/secrets.json`, the `HEALTH_*` settings, and `SQ_FORWARD_ARGS`
+   with the original `--since` and `--initial-capital`. With other values the report
+   refuses the restored forward window.
+7. Continue with §4, check the trades, and resume as in §3.3.
 
 ## 6. Soak
 
@@ -491,5 +632,4 @@ incident is latched) for the soak log. Its verdict must stay CONTINUE.
 | `OnFailure=` | A systemd setting that starts another unit (here the alert) when a unit fails. |
 | Dead-man's switch | An external monitor (`HC_PING_URL`) that alerts when the regular ping stops. |
 | Restic | A backup tool that can push encrypted backups to offsite storage. |
-| Dangling image | An old, untagged Docker image layer that nothing uses. |
 | Soak | The 14-day unattended dry-run with drills that must pass before a live pilot. |

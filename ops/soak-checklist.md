@@ -11,13 +11,15 @@ been run.
 ## Before starting
 
 - [ ] Host prepared per `ops/README.md` §1
+- [ ] Dead-man's-switch check set to a period of 5 minutes and a grace time of
+      10 minutes (README §1.7)
 - [ ] Stack up, `docker compose ps` shows the container healthy/running
-- [ ] `sq-health.timer`, `sq-backup.timer`, `sq-retention.timer` and
-      `sq-forward-report.timer` enabled and have fired at least once
-      successfully (`systemctl list-timers`)
 - [ ] Send `/start` (Telegram, or README §3.3). A bot in the `stopped` state
       reports `last_process_ts: null`, which `ops/health_ping.py` treats as
       unhealthy, so the dead-man's-switch pings `/fail` until `/start`
+- [ ] `sq-health.timer`, `sq-backup.timer`, `sq-retention.timer` and
+      `sq-forward-report.timer` enabled and have fired at least once
+      successfully (`systemctl list-timers`)
 - [ ] Dead-man's-switch (HC_PING_URL) shows green in its own dashboard (after
       the `/start` above and the next `sq-health.service` run)
 - [ ] Telegram `/status` responds
@@ -67,10 +69,11 @@ stopped by hand: after `docker compose stop`, the next `sq-health.service` run
 must deliver a failure alert.
 
 Expect: Docker's `restart: unless-stopped` policy brings it back without
-operator action. Confirm the next `sq-health.service` run reports healthy
-again within its 5-minute cadence plus one processing cycle. Record the gap
-between kill and the container being observed running again, and between the
-kill and the next health ping (success or failure).
+operator action, in the `stopped` state. The health check therefore stays red
+until you send `/start`; confirm the next `sq-health.service` run after that
+reports healthy again within its 5-minute cadence plus one processing cycle.
+Record the gap between kill and the container being observed running again, and
+between the `/start` and the first healthy ping.
 
 ### D2 — Host reboot
 
@@ -78,14 +81,16 @@ kill and the next health ping (success or failure).
 sudo reboot
 ```
 
-Expect: `docker.service` starts, previously-running containers with
-`restart: unless-stopped` come back automatically; `schrodingers-quant.service`
-(enabled, `WantedBy=multi-user.target`) also runs `up -d` independently.
+Expect: `docker.service` starts, then `schrodingers-quant.service` (enabled,
+`WantedBy=multi-user.target`) runs `up -d` and brings the container back. On a
+clean reboot this is the unit's job alone: it stops the container on shutdown,
+and `restart: unless-stopped` leaves a stopped container stopped.
 Confirm the bot state `stopped` is preserved as expected (config-driven, not
 a reboot artifact) and, if it was previously running (`/start`ed), that an
 operator deliberately decides whether to resume. Reboot does not itself
-change entries-allowed state beyond what `initial_state` dictates. Record
-boot-to-container-running time and boot-to-first-healthy-ping time.
+change entries-allowed state beyond what `initial_state` dictates. The health
+check stays red until `/start`. Record boot-to-container-running time and
+`/start`-to-first-healthy-ping time.
 
 ### D3 — Network loss
 
@@ -100,10 +105,11 @@ yourself out):
 # lock you out. Matching only `ct state new` leaves the session alive:
 sudo nft insert rule inet filter output oif != lo ct state new drop
 # ... wait, observe ...
-sudo nft flush ruleset && sudo nft -f /etc/nftables.conf   # restore
+sudo nft -f /etc/nftables.conf   # restore
 ```
 
-The restore line reloads the base ruleset and so removes the drill rule. If
+The restore line replaces the host's own table and so removes the drill rule.
+Do not flush the whole ruleset: that also deletes Docker's rules. If
 you lose the shell, run the restore from the provider's console. Also confirm
 afterwards that `sudo nft list chain inet filter output` shows no `drop`. The
 rule affects host-originated traffic such as the health ping, which opens a new
@@ -137,12 +143,13 @@ matches the source (e.g. row counts, latest trade id).
 
 ### D5 — Disk-full simulation
 
-Use a throwaway file, not the real data:
+Use a throwaway file, not the real data. The size leaves 2 GB free, so that the
+bot can still write its database:
 
 ```sh
 df -h /opt   # baseline
-fallocate -l 25G /opt/schrodingers-quant/.soak-disk-full-test || \
-  dd if=/dev/zero of=/opt/schrodingers-quant/.soak-disk-full-test bs=1M count=25000
+sudo -u sq fallocate -l "$(( $(df --output=avail -B1M /opt | tail -1) - 2048 ))M" \
+  /opt/schrodingers-quant/.soak-disk-full-test
 df -h /opt   # confirm it's now near-full, ideally >=85%
 ```
 
@@ -151,7 +158,7 @@ pings `HC_PING_URL/fail` with a disk-usage reason; confirm the alert fires.
 Clean up immediately after observing it:
 
 ```sh
-rm -f /opt/schrodingers-quant/.soak-disk-full-test
+sudo -u sq rm -f /opt/schrodingers-quant/.soak-disk-full-test
 df -h /opt   # confirm headroom is back
 ```
 

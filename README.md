@@ -1,9 +1,9 @@
-<img src="pages/assets/favicon.svg" alt="" width="56" height="56">
+<img src="pages/assets/brand/readme-header.svg" alt="Schrödingers Quant. GO, marginal. The record does not show an edge. Mean trade +2.8 %, nominal 95 % interval −3.2 % to +11.1 %, which includes zero." width="100%">
 
 # Schrödingers Quant
 
 [![CI](https://github.com/sebastianspicker/schrodingers-quant/actions/workflows/ci.yml/badge.svg)](https://github.com/sebastianspicker/schrodingers-quant/actions/workflows/ci.yml)
-[![Demo](https://img.shields.io/badge/demo-GitHub%20Pages-1f4e9c)](https://sebastianspicker.github.io/schrodingers-quant/)
+[![Demo](https://img.shields.io/badge/demo-GitHub%20Pages-2a39c4)](https://sebastianspicker.github.io/schrodingers-quant/)
 
 > **Archived research example.** This repository is no longer maintained and is provided "as is", without warranty or support. It addresses the research question of whether a predeclared breakout strategy holds up under an honest backtest and forward test, using Freqtrade on Kraken. **Alternatives:** [Freqtrade](https://www.freqtrade.io/), [Hummingbot](https://hummingbot.org/). See [Alternatives](#alternatives).
 
@@ -34,6 +34,25 @@ lose money; use at your own risk.
 
 </details>
 
+## The result
+
+Held-out period (2024-07-01 → 2026-09-20), fixed €1,000 stake, 0.5 % costs per
+side:
+
+| | H1 | Buy-and-hold |
+| --- | ---: | ---: |
+| Net return | +39.81 % | +17.57 % |
+| Max drawdown (4h marks) | 30.37 % | 52.18 % |
+| Time in the market | 38.5 % | 100 % |
+| Mean trade (14 trades), nominal 95 % interval | −3.2 % to +11.1 % | |
+| Random timing at equal exposure did at least as well in | 15.1 % of trials | |
+
+The smaller drawdown is mostly lower exposure, not timing: holding 38.5 % of the
+stake in BTC all the time drew down 23.0 % on daily marks, H1 29.9 %. With 14
+skewed trades, the real coverage of the interval is nearer 83 to 89 %.
+
+[![First screen of the demo page: the verdict GO, marginal, paper trading only; the held-out figures against buy-and-hold; and the mean trade's interval, which includes zero](pages/assets/screenshots/overview.png)](https://sebastianspicker.github.io/schrodingers-quant/)
+
 ## In short
 
 - **What it is.** A cryptocurrency spot trading bot built on
@@ -47,7 +66,9 @@ lose money; use at your own risk.
   credentials, and starts the bot in the `stopped` state. A real order needs
   an operator to add keys, apply the live overlay and send `/start`.
 - **What the evidence says.** H1 passed the test written for it before the
-  data was run, by a narrow margin and on simulated fills. The verdict is
+  data was run, by a narrow margin and on simulated fills. The pass came on
+  the second held-out run: the first one compounded the stake, against the
+  declared rules, and failed the drawdown criterion. The verdict is
   *GO, marginal*: enough for forward paper trading and a €10 live execution
   test, not for more capital ([experiment record](research/experiments/H1/record.md)).
   A statistical assessment of the record shows that the mean trade's 95 %
@@ -74,142 +95,16 @@ flowchart LR
 For what runs where, what happens when a candle closes and how a STOP reaches
 the operator, see [How it works](docs/architecture.md#how-it-works).
 
-## For a quant trader
+## Where to start
 
-Start with `make desk`: an offline decision report built from the archived
-record, with monthly strategy/benchmark returns, time underwater, winner
-concentration, 25–100% fixed-stake cash sleeves and optional hosting economics.
-It writes `build/desk/report.md`, `report.json` and `monthly-returns.csv` without
-Docker, market downloads or another backtest.
-
-```sh
-make desk
-make desk ARGS="--monthly-cost-eur 10"  # replace the illustrative cost with yours
-```
-
-On the held-out base record, the last equity high was 641 days before the end;
-removing the two largest winners leaves −25.84 percentage points of rounded
-trade returns. These diagnostics help assess whether the experiment deserves
-time and capital; they do not establish an edge. See the
-[trader workflow](docs/trader-workflow.md).
-
-Forward protocol v2 now has:
-
-- an incremental SQLite candle archive;
-- actual filled-order timestamps;
-- separate fixed-stake and account returns;
-- full-history H2 sizing;
-- implemented P1/P2 gates.
-
-Daily reports preserve STOP incidents and reject changed window contracts.
-
-The Compose `tools` service is bounded to one CPU and 512 MiB; local `make`
-targets such as `make physics` (peak about 0.5 GB RAM) and `make desk` run
-unbounded on the host. Research stays on the workstation.
-[ADR-0007](docs/adr/0007-trader-workbench.md) records the corrected contracts
-and limits.
-
-## Screenshot tour
-
-The [interactive demo](https://sebastianspicker.github.io/schrodingers-quant/)
-is the backtest record of H1 as one page: specification, summary, results by
-period, protocol, limitations and system. It runs in your browser from three static
-JSON files; there is no bot or exchange behind it.
-
-### 1. Results against buy-and-hold
-
-H1 buys BTC/EUR when a 4h close breaks the 20-day high and sells when it breaks
-the 10-day low. Both H1 and buy-and-hold are marked to market, fees included,
-on a fixed €1,000 stake. Next to the recorded return, CAGR and drawdown, the
-page computes volatility, Sharpe and Sortino ratios, beta, and trade statistics
-(mean trade, t-statistic, profit factor, concentration) from the recorded
-series. On held-out data the mean trade has t ≈ 0.73, and the two largest
-trades carry the result. The page also shows a statistical assessment
-section: bootstrap intervals and a random-timing benchmark at equal exposure.
-[Open the held-out run](https://sebastianspicker.github.io/schrodingers-quant/?period=heldout&cost=base).
-
-![Held-out period: statistics tables and the equity chart; H1 ends at €1,398 against €1,186 for buy-and-hold](pages/assets/screenshots/heldout.png)
-
-### 2. Where it lags
-
-In a strong bull market, buy-and-hold wins by a wide margin (+265 % against
-+67 %, at a similar drawdown).
-[Open the validation run](https://sebastianspicker.github.io/schrodingers-quant/?period=validation&cost=base).
-
-![Validation period: H1 returns 67 % while buy-and-hold returns 265 %](pages/assets/screenshots/validation.png)
-
-### 3. Stress the costs
-
-Switch to 1.0 % per side to see how much fees and slippage matter. Hover over
-the chart, or use the arrow keys, to read the equity on any day.
-[Open the stress run](https://sebastianspicker.github.io/schrodingers-quant/?period=heldout&cost=stress).
-
-![Equity chart with a tooltip showing both curves on 5 Dec 2025](pages/assets/screenshots/tooltip.png)
-
-### 4. Protocol
-
-The decision rule with thresholds and margins, the disclosed deviation (the
-held-out window was run twice), and the bias and proxy checks.
-
-![Decision table, protocol deviation and checks](pages/assets/screenshots/decision.png)
-
-### 5. System
-
-Freqtrade is the only component that places orders. Everything else only
-checks, records or watches.
-
-![Diagram: Kraken, the Freqtrade container, the trade database, read-only checks, the optional model worker and host timers](pages/assets/screenshots/system.png)
-
-The page also works on a phone and follows your system's dark mode.
-
-<img src="pages/assets/screenshots/mobile-dark.png" alt="The demo on a phone in dark mode, showing the held-out statistics" width="300">
-
-## What's in it
-
-- **A tested strategy.** `H1ChannelBreakout` is a long-only channel breakout
-  on BTC/EUR 4h candles: it enters on a break of the 20-day high, exits on a
-  break of the 10-day low, and has a −20 % catastrophe stop plus Freqtrade's
-  protections. It was [predeclared](research/hypotheses/H1.md), checked for
-  lookahead bias, and evaluated on held-out data, including the disclosed sizing correction.
-  The result is GO, but
-  only just, and the [experiment record](research/experiments/H1/record.md)
-  explains why that is weak evidence.
-- **Statistics with uncertainty.** Bootstrap intervals for the mean trade, a
-  block-bootstrap interval for the Sharpe ratio, an exposure-matched
-  random-timing benchmark, a constant-exposure benchmark and a power analysis,
-  rebuilt by `make stats` from the recorded curves and shown on the demo page
-  ([ADR-0006](docs/adr/0006-evidence-standard.md)).
-- **Physics-informed nulls and a calibrated test.** The market's stylized
-  facts (tail index, Hurst exponent, permutation entropy, multifractal
-  intermittency), H1 replayed on surrogate and simulated markets that keep
-  selected features of those facts, the forward protocol's model-conditioned GO rates under
-  such markets, the stop as a first-passage problem, time-average growth and
-  Kelly sizing, and a ledger of every evaluation of a rule on recorded data with
-  the deflated Sharpe ratio. Rebuilt by `make physics` (with your own candle file and ledger) without Docker and shown on the demo
-  page ([ADR-0008](docs/adr/0008-physics-informed-nulls.md),
-  [physics](docs/physics.md)). None of it is evidence of an edge; it sharpens
-  the test.
-- **A forward test with rules fixed in advance.** `make forward-report` reads
-  the dry-run trade database and public candles, read-only, and checks the
-  predeclared criteria F1 to F4 ([forward test](docs/forward-test.md)).
-- **Safe defaults.** Spot only, dry-run, no credentials,
-  `initial_state: stopped`. `make validate` rejects tracked config that drifts
-  from those defaults, and the project exchange helpers are read-only.
-- **Operations for one small VPS.** A health check that pings a dead-man's
-  switch, consistent SQLite backups with optional restic, a restore that leaves
-  the bot stopped, image pruning, hardened systemd units, a
-  [Debian 13 runbook](ops/README.md) and a
-  [14-day soak checklist](ops/soak-checklist.md).
-- **Read-only live tooling.** `make preflight` checks whether a stake can enter
-  and still exit at the stop after fees, minimums and precision;
-  `make preflight-live` additionally requires authenticated fee and balance
-  reads. `make reconcile` compares the trade database with bounded Kraken
-  history and fails if that history may be incomplete. None can place or
-  cancel an order.
-- **An optional model filter (Jev).** A worker without exchange credentials can
-  approve or reject entry candidates. Exits never wait for it, and a missing
-  answer blocks the entry. There is no real model provider yet; see
-  [Jev](docs/jev.md).
+| You want to | Start with |
+| --- | --- |
+| See the result and its uncertainty | [Demo page](https://sebastianspicker.github.io/schrodingers-quant/) |
+| Check the evidence | [Experiment record](research/experiments/H1/record.md), [evidence standard](docs/adr/0006-evidence-standard.md) |
+| Judge it as a trader | [`make desk`](#for-a-quant-trader), [trader workflow](docs/trader-workflow.md) |
+| Run the bot in dry-run | [Quick start](#quick-start), [Debian 13 runbook](ops/README.md) |
+| Test your own strategy this way | [Adapting it](#adapting-it) |
+| Understand the design | [Architecture](docs/architecture.md) |
 
 ## Quick start
 
@@ -235,6 +130,141 @@ fills or profitability.
 To run the bot on a server, follow the [Debian 13 runbook](ops/README.md). The
 [live pilot runbook](docs/live-pilot.md) covers going live with €10, including
 the drills and stop conditions that must come first.
+
+## For a quant trader
+
+Start with `make desk`: an offline decision report built from the archived
+record, with monthly strategy/benchmark returns, time underwater, winner
+concentration, 25–100% fixed-stake cash sleeves and optional hosting economics.
+It writes `build/desk/report.md`, `report.json` and `monthly-returns.csv` without
+Docker, market downloads or another backtest.
+
+```sh
+make desk
+make desk ARGS="--monthly-cost-eur 10"  # replace the illustrative cost with yours
+```
+
+On the held-out base record, the last equity high was 641 days before the end;
+removing the two largest winners leaves −25.84 percentage points of rounded
+trade returns. These diagnostics help assess whether the experiment deserves
+time and capital; they do not establish an edge. See the
+[trader workflow](docs/trader-workflow.md).
+
+The Compose `tools` service is bounded to one CPU and 512 MiB; local `make`
+targets such as `make physics` (peak about 0.5 GB RAM) and `make desk` run
+unbounded on the host. Research stays on the workstation.
+[ADR-0007](docs/adr/0007-trader-workbench.md) records the corrected contracts
+and limits.
+
+## Screenshot tour
+
+The [interactive demo](https://sebastianspicker.github.io/schrodingers-quant/)
+is the backtest record of H1 as one page: verdict and uncertainty, decision
+rule, reasons for doubt, results by period, statistical assessment, protocol,
+limitations, null models and system. It runs in your browser from three static
+JSON files; there is no bot or exchange behind it.
+
+<details>
+<summary>Five pictures</summary>
+
+### 1. Decision rule
+
+The decision rule with thresholds and margins. The disclosed deviation (the
+held-out window was run twice) is shown next to it: the first run failed K2.
+
+![Four cards for the criteria K1 to K4 with threshold, result and margin; K2 passed by 0.94 points on the second run and failed by 3.80 points on the first](pages/assets/screenshots/decision.png)
+
+### 2. Results against buy-and-hold
+
+H1 buys BTC/EUR when a 4h close breaks the 20-day high and sells when it breaks
+the 10-day low. Both H1 and buy-and-hold are marked to market, fees included,
+on a fixed €1,000 stake. Next to the recorded return, CAGR and drawdown, the
+page computes volatility, Sharpe and Sortino ratios, beta, and trade statistics
+(mean trade, t-statistic, profit factor, concentration) from the recorded
+series. On held-out data the mean trade has t ≈ 0.73, and the two largest
+trades carry the result.
+[Open the held-out run](https://sebastianspicker.github.io/schrodingers-quant/?period=heldout&cost=base).
+
+Switch to 1.0 % per side to see how much fees and slippage matter. Hover over
+the chart, or use the arrow keys, to read the equity on any day.
+[Open the stress run](https://sebastianspicker.github.io/schrodingers-quant/?period=heldout&cost=stress).
+
+![Equity and drawdown on the held-out period at 1.0 % per side, with a tooltip showing both curves on 2025-12-23; H1 ends at €1,255 against €1,186 for buy-and-hold](pages/assets/screenshots/stress.png)
+
+### 3. Where it lags
+
+In a strong bull market, buy-and-hold wins by a wide margin (+265 % against
++67 %, at a similar drawdown). Random timing at the same exposure did at least
+as well in 53.9 % of trials.
+[Open the validation run](https://sebastianspicker.github.io/schrodingers-quant/?period=validation&cost=base).
+
+![Validation period: the intervals for the mean trade and the Sharpe ratio include zero, and H1 lies in the middle of the random-timing range](pages/assets/screenshots/assessment.png)
+
+### 4. System
+
+Freqtrade is the only component that places orders. Everything else only
+checks, records or watches.
+
+![Diagram: Kraken, the Freqtrade container, the trade database, read-only checks, the optional model worker and host timers](pages/assets/screenshots/system.png)
+
+### 5. On a phone
+
+The page also works on a phone and follows your system's dark mode.
+
+<img src="pages/assets/screenshots/mobile-dark.png" alt="The demo on a phone in dark mode, showing the verdict, the held-out figures and the mean trade's interval" width="300">
+
+</details>
+
+## What's in it
+
+- **A tested strategy.** `H1ChannelBreakout` is a long-only channel breakout
+  on BTC/EUR 4h candles: it enters on a break of the 20-day high, exits on a
+  break of the 10-day low, and has a −20 % catastrophe stop plus Freqtrade's
+  protections. It was [predeclared](research/hypotheses/H1.md), checked for
+  lookahead bias, and evaluated on held-out data, including the disclosed sizing correction.
+  The result is GO, but
+  only just, and the [experiment record](research/experiments/H1/record.md)
+  explains why that is weak evidence.
+- **Statistics with uncertainty.** Bootstrap intervals for the mean trade, a
+  block-bootstrap interval for the Sharpe ratio, an exposure-matched
+  random-timing benchmark, a constant-exposure benchmark and a power analysis,
+  rebuilt by `make stats` from the recorded curves and shown on the demo page
+  ([ADR-0006](docs/adr/0006-evidence-standard.md)).
+- **Physics-informed nulls and a calibrated test.** The market's stylized
+  facts (tail index, Hurst exponent, permutation entropy, multifractal
+  intermittency), H1 replayed on surrogate and simulated markets that keep
+  selected features of those facts, the forward protocol's model-conditioned GO rates under
+  such markets, the stop as a first-passage problem, time-average growth and
+  Kelly sizing, and a ledger of every evaluation of a rule on recorded data. The
+  deflated Sharpe ratio is not available for this record, because four of the
+  counted trials have no recorded Sharpe ratio. Shown on the demo page and
+  rebuilt by `make physics` without Docker, from a candle file and a trials
+  ledger that are not in the repository
+  ([ADR-0008](docs/adr/0008-physics-informed-nulls.md),
+  [physics](docs/physics.md#rebuilding-physicsjson)). None of it is evidence of an edge; it sharpens
+  the test.
+- **A forward test with rules fixed in advance.** `make forward-report` reads
+  the dry-run trade database and public candles, read-only, and checks the
+  predeclared criteria F1 to F4 ([forward test](docs/forward-test.md)).
+  Daily reports preserve STOP incidents and reject changed window contracts.
+- **Safe defaults.** Spot only, dry-run, no credentials,
+  `initial_state: stopped`. `make validate` rejects tracked config that drifts
+  from those defaults, and the project exchange helpers are read-only.
+- **Operations for one small VPS.** A health check that pings a dead-man's
+  switch, consistent SQLite backups with optional restic, a restore that leaves
+  the bot stopped, image pruning, hardened systemd units, a
+  [Debian 13 runbook](ops/README.md) and a
+  [14-day soak checklist](ops/soak-checklist.md).
+- **Read-only live tooling.** `make preflight` checks whether a stake can enter
+  and still exit at the stop after fees, minimums and precision;
+  `make preflight-live` additionally requires authenticated fee and balance
+  reads. `make reconcile` compares the trade database with bounded Kraken
+  history and fails if that history may be incomplete. None can place or
+  cancel an order.
+- **An optional model filter (Jev).** A worker without exchange credentials can
+  approve or reject entry candidates. Exits never wait for it, and a missing
+  answer blocks the entry. There is no real model provider yet; see
+  [Jev](docs/jev.md).
 
 ## Adapting it
 
@@ -271,7 +301,7 @@ VPS.
 
 ## Project status
 
-Archived research example. It addresses the research question of whether a predeclared breakout strategy holds up under an honest backtest and forward test, using Freqtrade on Kraken. It is no longer maintained and is provided "as is". It ships in dry-run and stopped; nothing was deployed, funded or traded live, and the 14-day forward paper test and the successor hypothesis [H2](research/hypotheses/H2.md) were not run. Nothing here is financial advice. Review and test everything before reuse; responsibility for adapting it lies with you. See [status](docs/status.md) for what was verified and what was not.
+Archived research example. It addresses the research question of whether a predeclared breakout strategy holds up under an honest backtest and forward test, using Freqtrade on Kraken. It is no longer maintained and is provided "as is". It ships in dry-run and stopped; nothing was deployed, funded or traded live, and the 14-day soak, the forward paper test and the successor hypothesis [H2](research/hypotheses/H2.md) were not run. Nothing here is financial advice. Review and test everything before reuse; responsibility for adapting it lies with you. See [status](docs/status.md) for what was verified and what was not.
 
 ## Contributing and security
 

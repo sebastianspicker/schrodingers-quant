@@ -20,8 +20,12 @@ Semantics replicated from Freqtrade backtesting (fixed stake, one position):
 - Exit signal (close below `exit_low`) acts at the next open and has priority
   over the stop in the same candle. The −20 % catastrophe stop is checked on
   every candle including the entry candle, fills at the stop price, or at the
-  open when the candle opens through it. Positions still open at the end are
-  force-exited at the last candle's close, with the close date one step later.
+  open when the whole candle is below it. This fill is optimistic: a candle
+  that opens below the stop and trades back up to it fills at the stop.
+  Positions still open at the end are force-exited at the open of the candle
+  stamped `end` (at the last close if that candle is missing), with the close
+  date one step after the last candle. For train and validation the record's
+  `end` is the mark-to-market bound, a day after the backtest stopped.
 - Return per trade is Freqtrade's `profit_ratio`:
   close_rate (1 − fee) / (open_rate (1 + fee)) − 1, on a fixed stake.
 - Protections. CooldownPeriod, StoplossGuard and MaxDrawdown follow the pinned
@@ -34,6 +38,10 @@ Semantics replicated from Freqtrade backtesting (fixed stake, one position):
   is not a percentage decline in account equity. All closed exit types
   qualify, including signal exits. Synthetic and pinned-runtime contract
   tests cover protection boundaries not established by historical reproduction.
+
+Not modelled: Freqtrade drops the 121 warm-up rows and then shifts the signals
+(its first possible fill is row 122), and it fills missing candles. Neither
+changes a recorded trade; modelling them would invalidate physics.json.
 
 Nothing here reads files; `proxy_data.load_candles` provides candles.
 """
@@ -153,12 +161,14 @@ def simulate(
                 close_rate, reason = o[j], "exit_signal"
                 break
             if lo[j] <= stop:
-                close_rate, reason = (o[j] if o[j] < stop else stop), "stop_loss"
+                close_rate, reason = (o[j] if h[j] < stop else stop), "stop_loss"
                 break
             j += 1
         if reason is None:
             j = w1
-            close_rate, reason = c[w1], "force_exit"
+            # Freqtrade exits at the open of the candle stamped `end`.
+            next_open = w1 + 1 < len(o) and dates[w1 + 1] == dates[w1] + STEP
+            close_rate, reason = (o[w1 + 1] if next_open else c[w1]), "force_exit"
             close_date = pd.Timestamp(dates[w1]) + STEP
         else:
             close_date = pd.Timestamp(dates[j])

@@ -21,7 +21,8 @@ What is reported per run, and why a trader wants it:
   bootstrap of the daily returns (fixed-length blocks) gives an interval for
   the Sharpe ratio.
 - Power: how many trades, and therefore years at the observed trade
-  frequency, it would take for a mean trade of this size to reach t = 2.
+  frequency, it would take for a mean trade of this size to reach t = 2
+  (about 50 % power, see `power_analysis`).
 - Two benchmarks that buy-and-hold at 100 % exposure does not provide:
   * Random timing with the same exposure: the strategy's own trade durations
     are placed at random, non-overlapping positions in the period, with the
@@ -225,7 +226,11 @@ def power_analysis(
     mean_pct: float, sd_pct: float, trades_per_year: float, t_target: float = T_TARGET
 ) -> dict:
     """Trades (and years at the observed frequency) needed for a mean trade of
-    this size and dispersion to reach `t_target`: n = (t * sd / mean)^2."""
+    this size and dispersion to reach `t_target`: n = (t * sd / mean)^2.
+
+    At that size the expected t-statistic equals the target, which is only about
+    50 % power: if the true mean is the observed one, half of such samples still
+    fall short."""
     if not (mean_pct > 0) or not (sd_pct > 0):
         return {
             "t_target": t_target,
@@ -251,7 +256,10 @@ def power_analysis(
 def bootstrap_trades(
     returns_pct: list[float], *, resamples: int = DEFAULT_TRADE_RESAMPLES, seed: int = DEFAULT_SEED
 ) -> dict:
-    """Percentile bootstrap of the mean and the sum of per-trade returns."""
+    """Percentile bootstrap of the mean and the sum of per-trade returns.
+
+    With few trades the interval is too narrow: at n = 14 the nominal 95 %
+    covers only about 83-89 %."""
     r = np.asarray(returns_pct, dtype=float)
     n = len(r)
     if n < 2:
@@ -670,8 +678,8 @@ def build_statistics(
             ),
             "constant_exposure": (
                 "the run's average exposure held in the asset every day, rebalanced daily "
-                "without rebalancing cost, base fee on the exposed part at start and end "
-                "(base fee for every run, like the buy-and-hold comparator)"
+                "without rebalancing cost, the run's own fee per side on the exposed part at "
+                "start and end (buy-and-hold always pays the base fee)"
             ),
             "drawdown_comparisons": (
                 "benchmark drawdowns are on daily marks and are compared with the "

@@ -28,7 +28,7 @@ it reads, also without Docker:
 | Command | Rebuilds | Time |
 | --- | --- | --- |
 | `make stats` | `research/experiments/H1/statistics.json` (bootstrap intervals, random-timing benchmark) | under a minute |
-| `make physics` | `research/experiments/H1/physics.json` (null models, forward calibration, growth and Kelly figures) | about eight minutes |
+| `make physics ARGS="--candles <candles.csv.gz> --ledger <ledger.json>"` | `research/experiments/H1/physics.json` (null models, forward calibration, growth and Kelly figures) | about eight minutes |
 
 Both rewrite the tracked file in place. `make stats` reproduces it exactly;
 `make physics` can differ in the last digits on another platform, so read
@@ -46,7 +46,9 @@ an old uncertainty assessment from silently attaching to a changed curve.
 
 ## Review risk before economics
 
-Read the base and stress runs together, then compare with buy-and-hold.
+`report.md` opens with a summary table of all runs, held-out first, then
+validation and train. Read the base and stress runs together, then compare with
+buy-and-hold.
 The archived **4h drawdown remains the authoritative research result**. The
 desk's daily drawdowns include initial capital and measure a different, coarser
 path. Daily marks cannot reveal a fall and recovery inside one day. Missing
@@ -78,7 +80,9 @@ by elapsed years, then deducts `12 × monthly VPS cost`. This rate deliberately
 uses fixed-stake cash economics; it is not a compounded CAGR or a forecast.
 The same observed rate is shown at hypothetical €1,000, €5,000 and €10,000
 account sizes, with a historical capital threshold for covering the annual VPS
-bill. A null threshold means the historical cash rate was nonpositive.
+bill. A null threshold means the historical cash rate was nonpositive. Without
+`--monthly-cost-eur` the report shows no threshold and labels those figures as
+simple yearly cash before costs (hypothetical).
 
 A threshold does not make that capital safe to deploy. Linear scaling assumes
 the same fills and fee percentages, ignores cash yield and taxes, and cannot
@@ -91,7 +95,7 @@ research budget even when the strategy produces no trading income.
 With `physics.json` present, each run in `report.md` ends with a "Growth and
 sizing" block: mean and time-average (log) growth per trade with the volatility
 drag between them, the Kelly fraction with its 95% bootstrap interval and the
-share of resamples that say not to trade, and a table of annualised growth and
+share of resamples that say not to trade, and a table of annualised log growth and
 compounding drawdown at several fixed fractions. These describe the record.
 A Kelly fraction estimated from a handful of trades is too uncertain to size a
 position with; [Physics](physics.md#growth-and-sizing) explains each figure and

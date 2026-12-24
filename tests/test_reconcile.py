@@ -101,9 +101,9 @@ def test_dust():
     assert run([], [], balance=0.4, open_amount=0.4) == []
 
 
-def test_open_exchange_orders_are_ignored():
-    # Not in the DB and not closed: no missing_db_order.
-    assert run([], [ex_order("Q1", status="open")]) == []
+def test_open_exchange_order_unknown_to_the_db():
+    # Not in the DB and not closed: no missing_db_order, but an orphan.
+    assert kinds(run([], [ex_order("Q1", status="open")])) == ["unknown_open_order"]
 
 
 def test_tolerances():
@@ -192,9 +192,10 @@ def test_fetch_completes_on_empty_page_and_filters_by_symbol():
     orders = fetch_exchange_orders(client, PAIR, 1234, max_pages=5)
     assert [o.order_id for o in orders] == ["1", "3"]
     assert orders[0].fee_cost == 0.000004 and orders[0].fee_currency == "BTC"
-    # Account-wide query, offset advances by the page size, cursor passed through.
-    assert [c[3] for c in client.calls] == [{"ofs": 0}, {"ofs": 2}, {"ofs": 3}]
-    assert all(c[0] is None and c[1] == 1234 for c in client.calls)
+    # Account-wide query, offset advances by the page size, cursor passed to Kraken.
+    assert [c[3]["ofs"] for c in client.calls] == [0, 2, 3]
+    assert all(c[3]["start"] == 1 and c[3]["closetime"] == "both" for c in client.calls)
+    assert all(c[0] is None and c[1] is None for c in client.calls)
 
 
 def test_fetch_handles_missing_fee_and_nulls():

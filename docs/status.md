@@ -35,8 +35,9 @@ when each result was obtained. For how the system is built, see
   nothing more.
 - **What is built.** VPS operations, live-pilot tooling and the Jev shadow mode
   are built and tested locally, not on a real host or exchange account.
-- **What is next.** A 14-day soak on a VPS, which doubles as H1's forward paper
-  test. It is blocked until a Debian 13 VPS exists.
+- **What is next.** A 14-day soak on a VPS, which opens H1's forward paper
+  test; performance is judged only after 30 closed trades, which takes years.
+  The soak is blocked until a Debian 13 VPS exists.
 
 ## What exists
 
@@ -45,13 +46,13 @@ when each result was obtained. For how the system is built, see
 | Runtime | Freqtrade 2026.8, pinned by image digest in `compose.yaml`; config in layers (base → VPS → live → secrets) |
 | Strategies | `H1ChannelBreakout` (tracked, dry-run, frozen); `H1JevShadow` (modes off, shadow and filter) |
 | Research | One pipeline (`make research ARGS=…`): Binance proxy data validated against Kraken, data manifest, bias checks, fixed-stake backtests, marked-to-market metrics with provenance, [H1 record](../research/experiments/H1/record.md); a statistical assessment of the record (`statistics.json`, rebuilt by `make stats`, no Docker) |
-| Physics | `make physics` (no Docker, about 8 minutes): stylized facts, surrogate and fitted-model nulls, forward-protocol calibration, first-passage check, growth/Kelly, trials ledger (`--ledger`); `physics.json` drift-tested by prefix hashes; a pure H1 replay verified against all 41 recorded trades (`tests/test_breakout.py`) |
+| Physics | `make physics` (no Docker, about 8 minutes): stylized facts, surrogate and fitted-model nulls, forward-protocol calibration, first-passage check, growth/Kelly, trials ledger (`--ledger`); `physics.json` drift-tested by prefix hashes; a pure H1 replay verified against all 41 recorded trades (`tests/test_breakout.py`). The replay and drift tests need the candle file and trials ledger, which are not in the repository; without them, as in CI, they are skipped |
 | Hypotheses | H1 (GO marginal, frozen); [H2](../research/hypotheses/H2.md) (predeclared 2026-10-08, not run) |
 | Operations | Health ping to a dead-man's switch; backup of every trade database and the Jev records (plaintext secret staging is removed even when restic fails); restore of a named database that leaves the bot stopped; image pruning; hardened systemd units, including a daily forward report timer (04:15 UTC, after the backup); [Debian 13 runbook](../ops/README.md); soak checklist |
 | Live tooling | Read-only public preflight plus an account-required live-pilot target; bounded account-wide reconciliation that fails on incomplete history; a read-only forward report (`sq.live.forward`, `make forward-report`) that checks the [forward test](forward-test.md) criteria; credential-free `config/live.json`; secrets validation for deployable overlays |
 | Jev | Candidate recording, credential-free worker with a bounded main-loop deadline and null provider, fail-closed filter, leakage-safe evaluation harness; no real provider ([Jev](jev.md)) |
 | Checks | `make ci`: unit tests (`make test`, no Docker), lint, format, shellcheck, Compose variants and pinned-image config/integration validation; GitHub Actions runs these on Dependabot PRs or manual dispatch |
-| Demo | [GitHub Pages](https://sebastianspicker.github.io/schrodingers-quant/), built from `pages/` and the recorded H1 equity curves (`make research ARGS=equity-curves`, which refuses to write if a curve disagrees with the record) |
+| Demo | [GitHub Pages](https://sebastianspicker.github.io/schrodingers-quant/), built from `pages/` and the recorded H1 equity curves (built once from the raw Freqtrade exports of 2026-09-24, which are not in the repository) |
 
 ## Physics-informed assessment (2026-10-08)
 
@@ -164,7 +165,7 @@ None of the following has been tested yet:
 
 | Item | State | Needs |
 | --- | --- | --- |
-| 14-day VPS soak with drills; doubles as H1's forward paper test | Blocked | A Debian 13 VPS ([runbook](../ops/README.md), [soak](../ops/soak-checklist.md)) |
+| 14-day VPS soak with drills; opens H1's forward paper test | Blocked | A Debian 13 VPS ([runbook](../ops/README.md), [soak](../ops/soak-checklist.md)) |
 | €10 live pilot drills: forced round trip, restart with an open position, exchange stop after restart, key revocation | Blocked | The maintainer's authorization, a funded isolated Kraken account, a trade-only key; the soak first ([live pilot](live-pilot.md)) |
 | Decision on continuing or scaling after the pilot | Open | An explicit maintainer decision; never automatic |
 | Jev real provider and shadow assessments on forward data | Blocked | Jev API access and documentation; a spending cap |
@@ -172,8 +173,7 @@ None of the following has been tested yet:
 | Jev live filter | Mechanism done, off | A real provider and a positive matched evaluation |
 | Successor hypotheses (H2…) | H2 predeclared (2026-10-08), not run | Judged on forward data after 2026-10-08, paired against H1 in the forward report; the 2024-07 → 2026-09 window is spent |
 | Race-safe publication of frozen experiment artifacts | Open | Needed only if experiment freezing is automated (the records are currently made by hand) |
-| Demo benchmark curve/headline alignment | Open | Preserve the frozen benchmark records, restore the ignored research inputs, and give the benchmark its own dated series; current plotted endpoints use a different window and stress fee |
-| Verify data files against the manifest before research runs | Open | Reject a run if the Feather file hashes no longer match the manifest it records as provenance |
+| Demo benchmark curve/headline alignment | Open | The page plots buy-and-hold on H1's closes and shows the recorded return beside it, because the recorded benchmark ends at a different 4h close; aligning the two needs new benchmark records |
 
 ### Open decisions
 

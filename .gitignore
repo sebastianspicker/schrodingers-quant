@@ -12,7 +12,6 @@ __pycache__/
 .cache/
 
 # Test tooling state (the tests themselves are tracked; see ADR-0006)
-jest.config.*
 .pytest_cache/
 .coverage
 htmlcov/
@@ -67,18 +66,23 @@ tests/test_private_*.py
 .env
 .env.*
 !.env.example
+*.env
+secrets.json
 config/local/*
 !config/local/.gitkeep
 compose.override.yaml
 compose.vps.yaml
 *.pem
 *.key
+*.p12
+*.pfx
 
 # Runtime state and generated datasets/results
 *.sqlite
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
+*.db
 *.log
 # user_data/ is Freqtrade's user directory: only the strategies and the
 # bind-mount placeholders are tracked; Freqtrade creates the rest on demand.
@@ -96,6 +100,10 @@ user_data/data/*
 !user_data/backtest_results/
 user_data/backtest_results/*
 !user_data/backtest_results/.gitkeep
+
+# Downloaded candles and the research run ledger.
+/research/data/
+/research/ledger.json
 
 # Built GitHub Pages demo (pages/build.sh)
 build/

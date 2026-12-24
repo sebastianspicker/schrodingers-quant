@@ -35,7 +35,13 @@ def daily(series: pd.Series) -> list[float]:
 
 
 def build_run(record: dict, benchmark: dict, candles: pd.DataFrame) -> dict:
-    trades = load_backtest_data(Path(record["result"]))
+    result = Path(record["result"])
+    if not result.exists():
+        raise SystemExit(
+            f"{result}: not found. The raw backtest exports of the 2026-09-24 runs are not in "
+            "the repository, so the recorded curves cannot be rebuilt from it."
+        )
+    trades = load_backtest_data(result)
     start = pd.Timestamp(record["start"], tz="UTC")
     end = pd.Timestamp(record["end"], tz="UTC")
     window = candles[(candles["date"] >= start) & (candles["date"] < end)]

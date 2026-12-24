@@ -27,7 +27,7 @@ explicit activation; `config/live.json` starts `stopped`.
 
 - Explicit authorization from the maintainer to fund and run a live pilot.
 - An isolated Kraken account or subaccount, funded with roughly €10–15. The
-  small margin above the €10 stake covers Kraken's cost minimum and fees on
+  margin above the €10 of configured capital (stake €8) covers Kraken's cost minimum and fees on
   both legs (see [Preflight evidence](#7-preflight-evidence)).
 - An API key scoped to **query and trade permissions only**. No withdrawal
   permission. Restrict it to the VPS's IP address if Kraken's key settings
@@ -44,7 +44,7 @@ explicit activation; `config/live.json` starts `stopped`.
   cannot drift from what the bot uses. This target layers the live config and local
   secrets and refuses to pass unless it reads the account's real fee tier and
   EUR balance, not just market defaults.
-- Preflight assumes Kraken's default convention: the entry (buy) fee is charged
+- Preflight's assumed, unverified convention: the entry (buy) fee is charged
   in the base currency, BTC (see `assess_feasibility`'s docstring). Confirm this
   against the first real fill, by checking the fee currency on the filled
   order, before trusting later feasibility runs or reconciliation.
@@ -85,12 +85,28 @@ docker compose run --rm tools python -m sq.config \
   --config /freqtrade/config/live.json --config /freqtrade/config/local/secrets.json
 ```
 
+The API password needs at least 12 characters. After every edit of
+`compose.vps.yaml`, run `make validate-stack`: it checks the composed bot service
+and validates exactly the config files it will run.
+
 To go live, edit the ignored `compose.vps.yaml` on the VPS so that its
 `command` list inserts `--config /freqtrade/config/live.json` before the
 secrets layer. Then run `docker compose up -d freqtrade` (the supervised
 service, with its restart policy, not a foreground `docker compose run`). The
 bot starts `stopped`; the operator sends `/start` only after preflight passes.
 To return to dry-run, remove the line and run `up -d` again.
+
+The daily forward report does not follow this switch by itself: its timer keeps
+reading the dry-run database. Once the live start is declared (section 3):
+
+1. Archive the dry-run evidence: move every `forward-*.json` in
+   `user_data/runtime/reports/` (the window manifest, a STOP latch if present,
+   and the reports) into a dated directory outside `reports/`.
+2. In `/etc/schrodingers-quant/ops.env` set
+   `SQ_FORWARD_ARGS="--config /freqtrade/config/base.json --config /freqtrade/config/live.json --since <start> --initial-capital <EUR>"`.
+
+The way back: archive the live `forward-*.json` files in the same way, and set
+`SQ_FORWARD_ARGS` to the dry-run arguments with a newly declared start.
 
 With the live overlay, the trade database is `user_data/runtime/live.sqlite`.
 Backups snapshot it next to `dry-run.sqlite`, and a restore must then name it:
@@ -103,18 +119,25 @@ Run each drill once, on the funded live account, with a full evidence record
 `research/experiments/` or in an ADR. Do not repeat a drill "until it works"
 without recording the failures too.
 
+Run all drills before the live forward window begins. Then declare the live
+`--since` as a 4h boundary at least two candles after the last drill trade
+closed. A forced entry inside the window is a STOP by design.
+
 1. **Forced round trip.** Temporarily set `force_entry_enable: true` in a
    local, uncommitted overlay (never in `config/live.json`). Issue one forced
    entry with the Telegram or API `forceentry` command, let it fill, then let it
    exit (signal, ROI, or a manual `forceexit`). Set `force_entry_enable` back to
    `false` and confirm no further forced entries are accepted.
+   `sq.config` rejects such an overlay on purpose. Run the validation of section
+   2 without it, add it to the `command` list only for this drill, remove it
+   afterwards and require that validation to exit 0 again.
 2. **Restart with an open position.** With a position open, restart the
    container (`docker compose restart freqtrade` or equivalent). Verify that
    Freqtrade reconciles the open trade from the database, and that the stoploss
    order still exists on Kraken after the restart (check the open order in the
-   Kraken UI). Then run `make reconcile` for filled-order and balance checks;
-   reconciliation reads closed-order history and does not prove that an open
-   stop order still exists.
+   Kraken UI). Then run `make reconcile`; it flags a stop order that the
+   database holds open and Kraken no longer lists, but not one the database
+   never recorded.
 3. **Kill during an open entry order.** Send `kill -9` to the Freqtrade process
    (or force-kill the container) while an entry order is unfilled or partially
    filled. Restart, then run `make reconcile` and confirm it reports a match, or
@@ -130,7 +153,9 @@ without recording the failures too.
 Run `make reconcile` (`sq.live.reconcile`) at least once a day while the live
 pilot is active (for example from a VPS cron entry or a systemd timer), and
 immediately after each drill above. It is read-only: it never calls a ccxt
-method that changes orders. It exits 0 on a clean match, 3 on any mismatch,
+method that changes orders. Without `--since` it looks back 7 days (further if
+an order is still open); after a longer gap, pass `--since` with the time of the
+last clean run. It exits 0 on a clean match, 3 on any mismatch,
 and 1 on an error (for example invalid arguments, missing credentials or an
 unreachable exchange).
 It also exits 1 rather than claiming a match if its bounded closed-order query
@@ -144,9 +169,13 @@ Each entry in the report's `mismatches` has a `kind`: `missing_db_order` (a
 Kraken fill with no DB order), `missing_exchange_order` (a filled, closed DB
 order dated inside the queried window that Kraken does not report, e.g. a
 dry-run fill in the live database), `amount_mismatch` or `fee_mismatch`
-(beyond 0.1 % of the order plus a one-satoshi floor), `stale_open_order` (open
-in the DB, closed or canceled on Kraken) and `dust` (base balance vs. open
-trade amounts).
+(beyond 0.1 % of the order plus a one-satoshi floor), `cost_mismatch` (beyond
+0.1 % plus one cent), `stale_open_order` (open
+in the DB, closed or canceled on Kraken), `unknown_open_order` (open on Kraken
+with no DB order), `missing_open_order` (open in the DB, listed by Kraken
+neither as open nor as closed) and `dust` (base balance vs. open trade
+amounts). `fees_not_compared` lists filled orders whose fee was not checked
+because it was not charged in BTC (or not reported); check those by hand.
 
 ```sh
 make reconcile   # base + live + config/local/secrets.json, in the tools container
@@ -156,10 +185,11 @@ For each run, record the timestamp, the exit code, the full JSON report and,
 on a mismatch, the remediation taken before the next entry is allowed.
 
 Run the daily forward report alongside it, with the live layers, so that it
-reads `live.sqlite`:
+reads `live.sqlite`, through the same runner the timer uses (persistent records,
+window binding and STOP latch):
 
 ```sh
-make forward-report ARGS="--config /freqtrade/config/base.json --config /freqtrade/config/live.json --since <window start> --initial-capital <EUR at window start>"
+sh ops/forward_report.sh --config /freqtrade/config/base.json --config /freqtrade/config/live.json --since <window start> --initial-capital <EUR at window start>
 ```
 
 A live database has no `dry_run_wallet` to infer the account capital from, so
@@ -194,10 +224,11 @@ maintainer's explicit review, if any of the following occurs:
   trades).
 - Any doubt about whether the bot's live orders match its logged or database
   state.
-- The daily forward report (`make forward-report`,
+- The daily forward report (`ops/forward_report.sh`,
   [forward test](forward-test.md)) reports STOP: F1 (an entry without a
-  signal), F2 (realized round-trip cost above 2.0 %) or F3 (drawdown above the
-  K2 limit).
+  signal), F2 (realized round-trip cost above 2.0 %), F3 (drawdown above the
+  K2 limit), or, from 30 closed trades on, P1 (net return not above zero) or P2
+  (drawdown above 0.6 times buy-and-hold's).
 
 Continuing or scaling the pilot past its initial scope requires an explicit
 maintainer decision; it is never automatic.

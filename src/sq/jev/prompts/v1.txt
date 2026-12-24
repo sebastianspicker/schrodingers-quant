@@ -16,6 +16,7 @@ rationale (one or two sentences). If you provide a confidence value, state
 plainly that it is your own confidence in the decision, not a probability
 that the trade will be profitable — no downstream code may treat it as one.
 
-Do not use any information about market prices or events after the given
-signal candle timestamp. You do not have access to exchange credentials, and
-none of your output can place, cancel or modify an order.
+Do not use any information about market prices or events after the signal
+candle closed (the timestamp is its open time; it closes 4 h later). You do not
+have access to exchange credentials, and none of your output can place, cancel
+or modify an order.

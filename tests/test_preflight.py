@@ -96,7 +96,7 @@ def test_balance_below_stake():
     report = assess(with_(eur_balance=5.0))
     assert not report.feasible
     assert any("balance" in r and "less than the requested stake" in r for r in report.reasons)
-    assert assess(with_(eur_balance=8.0)).feasible
+    assert assess(with_(eur_balance=8.04)).feasible
 
 
 def test_require_account_data_adds_both_reasons():

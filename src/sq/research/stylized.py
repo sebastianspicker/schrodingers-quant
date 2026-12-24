@@ -15,8 +15,9 @@ held-out and the full sample) so a regime change is visible.
   (Gopikrishnan et al. 1998). A small alpha means that a few days decide the
   result and that sample means and Sharpe ratios are unreliable.
 - Autocorrelation of returns and of absolute returns at a few lags (in 4h
-  candles). Returns are close to uncorrelated (no linear edge from yesterday's
-  move); absolute returns are strongly correlated (volatility clusters).
+  candles). Returns are only weakly autocorrelated; at one day the correlation
+  is slightly negative (about −0.06 on the full sample). Absolute returns are
+  strongly correlated (volatility clusters).
 - Hurst exponent H by detrended fluctuation analysis (Peng et al. 1994).
   H near 0.5 is consistent with iid increments at the fitted scales; it
   does not rule out drift or nonlinear predictability. Shuffle ranges test

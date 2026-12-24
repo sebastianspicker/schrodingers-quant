@@ -20,7 +20,7 @@ HELDOUT_END = "2026-09-20"
 # Freqtrade's --timerange end is exclusive, so a backtest stops at 00:00 of the
 # period's last day. write_mtm marks through that last day (end = last day + 1), as
 # the train, validation, sensitivity and ETH records do. The held-out mtm records end
-# at the exclusive Freqtrade end (2026-09-20) and must never be rewritten (A-03).
+# at the exclusive Freqtrade end (2026-09-20) and must never be rewritten (ADR-0005).
 
 FEE_BASE = 0.005
 FEE_STRESS = 0.01

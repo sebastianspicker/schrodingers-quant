@@ -17,8 +17,9 @@ Architecture and dependency rules: [architecture](architecture.md).
   documentation, so nothing has been evaluated and there is no evidence that
   Jev helps.
 - **What is safe to run.** Shadow mode: it records candidates and never changes
-  a trade. Filter mode is off by default and needs a separate, evidence-based
-  decision before it is switched on.
+  a trade, provided it is chosen before a forward window starts (see "Running
+  shadow mode"). Filter mode is off by default and needs a separate,
+  evidence-based decision before it is switched on.
 
 ## Purpose and ground rules
 
@@ -88,17 +89,21 @@ pinned image.
 - `"filter"`: records the candidate, then blocks the entry unless an assessment
   for it exists, is already available (`available_at <= now`; a future-dated
   `available_at` is blocked), has not expired (`available_at + ttl >= now`), and
-  has the `decision` `"approve"`. Any internal error (a missing DataProvider,
-  unreadable files, a malformed assessment line, …) is caught inside the
-  strategy and treated as a block. This matters because Freqtrade's own
+  has the `decision` `"approve"`. Malformed assessment lines are logged and
+  skipped; the entry is blocked only if no valid approval remains. Any internal
+  error (a missing DataProvider, unreadable files, a symlink, FIFO or file over
+  16 MiB in place of one of them, …) is caught inside the strategy and treated as
+  a block. This matters because Freqtrade's own
   `strategy_safe_wrapper` treats an *uncaught* exception here as
   `default_retval=True` (allow), which would silently defeat a filter; see the
   "why never raise" section of the module docstring.
 
 A malformed `jev` setting stops the bot from starting instead of falling back
 to `"off"`: a `jev` value that is not an object, a `jev` object without `mode`,
-or a `mode` that is not exactly `off`, `shadow` or `filter`,
-plus a non-numeric or non-positive `assessment_ttl_minutes`. This is deliberate,
+or a `mode` that is not exactly `off`, `shadow` or `filter`, a key other than
+`mode`, `assessment_ttl_minutes` and `dir`, or a top-level key such as `Jev`
+that differs from `jev` only in case, plus an `assessment_ttl_minutes` that is a
+boolean, not a number, not positive or above 1440. This is deliberate,
 so a typo such as `{"jev": {"mod": "filter"}}` cannot silently disable a filter.
 The effective mode, directory and TTL are logged once at startup.
 
@@ -130,7 +135,9 @@ deduplicated by `candidate_id`:
 `candidate_id` is a stable SHA-256 of the strategy name, the pair, the signal
 candle's UTC time and a "strategy file identity" hash (a SHA-256 of this
 file's and the inherited `H1ChannelBreakout`'s source, excluding Freqtrade's
-own code). The module docstring gives the exact construction.
+own code). The module docstring gives the exact construction. A candidate is
+recorded after the signal candle closed (the timestamp is its open time; it
+closes 4 h later).
 
 **`assessments.jsonl`** is written by `sq.jev.worker`, which queries at most
 once per `candidate_id`, ever:
@@ -156,6 +163,7 @@ How the worker handles bad provider output and failures:
   version, and numeric or absent confidence (booleans are not confidence
   values). Malformed fields become an `abstain` with
   `error: "InvalidAssessment"`; confidence has no assumed probability range.
+- The rationale is cut to 4000 characters, `model` and `model_version` to 200.
 - Provider output that cannot be written as finite JSON becomes an `abstain` with
   `error: "UnserialisableAssessment"`.
 - The worker does not die on bad input: a candidate line that is not a JSON
@@ -169,8 +177,10 @@ cursor is beyond the end of `candidates.jsonl` (the file was truncated by hand),
 the worker logs it and rescans from 0; candidates that already have an
 assessment are not queried again. If `<dir>` is not writable by the container
 user (for example a root-owned bind mount), the worker logs one error naming the
-directory and exits; fix the ownership and restart. Neither file is rotated:
-delete or archive them by hand when they grow large, with the worker stopped.
+directory and exits; fix the ownership and restart. Neither file is rotated.
+When they grow large (the strategy refuses a file over 16 MiB), stop the bot and
+the worker, move `candidates.jsonl` and `assessments.jsonl` away together, delete
+`worker_cursor.txt` and start both again.
 
 **`worker.lock`** guarantees a single worker instance: the running worker holds
 an exclusive `flock` on it. The file is never deleted, so its presence does not
@@ -179,10 +189,13 @@ so a stale file never blocks a restart.
 
 ## Running shadow mode
 
-Shadow mode never affects orders, so it is safe to run against the tracked
-dry-run bot. `config/base.json` alone cannot be started: it has
-`initial_state: stopped` with the API server and Telegram disabled, so nothing
-could send `/start`. Use the VPS flow (`ops/README.md`), which adds those, and
+Shadow mode never affects orders, so it is safe to run against the dry-run bot,
+but it runs a different strategy class. Choose the strategy before a forward
+window starts, with a fresh trade database: the forward report refuses a
+database with mixed strategies, and the window manifest pins the strategy, so
+switching inside a window makes the report fail. `config/base.json` alone cannot
+be started: it has `initial_state: stopped` with the API server and Telegram
+disabled, so nothing could send `/start`. Use the VPS flow (`ops/README.md`), which adds those, and
 insert the Jev overlay as one more layer.
 
 1. Create the overlay (a local file, not committed):
@@ -219,7 +232,14 @@ insert the Jev overlay as one more layer.
    from the example. Check the layering with `docker compose config --quiet`,
    then recreate the container with `docker compose up -d`.
 
-3. The bot starts `stopped`. Send `/start` over Telegram (or through the API
+3. So that the forward report measures the same strategy, add both layers to
+   `SQ_FORWARD_ARGS` (`ops/README.md`), next to its other arguments:
+
+   ```
+   --config /freqtrade/config/base.json --config /freqtrade/config/local/jev-shadow.json
+   ```
+
+4. The bot starts `stopped`. Send `/start` over Telegram (or through the API
    via the SSH tunnel) as described in `ops/README.md` section 3. Candidates
    then appear in `user_data/runtime/jev/candidates.jsonl` as entry signals
    fire.
@@ -250,22 +270,23 @@ whose candidate received a timely `approve`): trade count, net return on the
 fixed notional and, if `--candles` is given, marked-to-market drawdown
 (`sq.research.metrics.equity_curve`). It also reports `skipped_trades` and
 `trades_lost_for_lack_of_timely_assessment`, the subset of skipped trades caused
-by a missing or late assessment rather than an explicit reject.
+by a missing or late assessment rather than an explicit reject. `provenance`
+lists each model, model version, prompt version and strategy version found in the
+assessments file, with its record count.
 
 Freqtrade's own trade records carry no `candidate_id`: `confirm_trade_entry`
 runs before the `Trade` exists, so it cannot attach one.
-`sq.research.jev_evaluation` therefore matches each trade to the nearest
-*preceding* recorded candidate for the same pair, within `--max-lag-hours`
-(default 8 h, twice H1's timeframe). Only assessments with `available_at`
-strictly before the trade's entry time are used, so a backtest export from a
-forward run cannot leak a same-run assessment into its own comparison. The live filter
-also blocks approvals older than its TTL; the comparison does not apply that by
-default (so earlier results stay comparable), but `--ttl-minutes 60` does, and
-such trades are reported as `expired` and counted in
-`trades_lost_for_lack_of_timely_assessment`. Treat
-this matching as an approximation. An exact link (for example a persisted
-per-trade tag) is future work if the approximation proves too coarse; this
-harness does not invent one now.
+`sq.research.jev_evaluation` therefore floors each trade's entry time to the
+timeframe (`--timeframe`, default 4h) and takes the recorded candidate for the
+same pair whose signal candle closed exactly then; no other candle's candidate
+counts. A candidate is recorded only after its signal candle closed, while a
+backtest trade opens exactly at that close, so an assessment counts if it became
+available within `--decision-window-minutes` (default 5) after the close. The
+backtest fill approximates the slightly later live fill; the 5 minutes were
+fixed on 2026-12-24, before any evaluation ran. Removing a trade does not
+simulate a re-entry on the next candle. Treat this matching as an approximation.
+An exact link (for example a persisted per-trade tag) is future work if the
+approximation proves too coarse; this harness does not invent one now.
 
 ## What is blocked
 

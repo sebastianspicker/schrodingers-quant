@@ -70,6 +70,10 @@ are recognized. Multiple filled entries, partial exits, incomplete fill
 records, mixed strategy/timeframe, and overlapping positions fail explicitly.
 This is a single-position Kraken 4h H1 reporter, not a DCA accounting engine.
 
+Dry-run fees are the configured 0.40 % per side (`fee` in `config/base.json`,
+not ccxt's outdated 0.26 %). Simulated fills already pay the spread. The
+benchmark uses 0.5 % per side.
+
 Only events before the last closed candle's end are counted. A later exit is
 still an open marked position for this report; later entries are excluded.
 Both mark-to-market curves reserve exit fees, and drawdown includes initial
@@ -94,7 +98,7 @@ capital. These are candle-close measurements, not intrabar risk estimates.
 | --- | --- | --- |
 | F1 | Every entry matches its preceding closed-candle signal; every missing entry is explained by position/cooldown, still-open entry window or recorded operator acknowledgement | Any unexplained defect: STOP. Missing startup coverage: NOT_YET_TESTABLE, never PASS |
 | F2 | Mean measured signal-exit round-trip cost ≤ 2% | Higher: STOP; no measurements: NOT_YET_TESTABLE. Base assumption is 1% |
-| F3 | Fixed-stake marked-to-market drawdown ≤ 31.31% (tracked K2 limit) | Higher: STOP |
+| F3 | Fixed-stake marked-to-market drawdown ≤ 31.3095% (tracked K2 limit) | Higher: STOP |
 | F4 | At least 30 completed trades before performance judgement | Smaller samples: NOT_YET_TESTABLE |
 | P1 | Fixed-stake net return > 0 | Evaluated after F4 and valid F1; failure: STOP |
 | P2 | Fixed-stake drawdown ≤ 0.6 × same-window buy-and-hold drawdown | Evaluated after F4 and valid F1; failure: STOP |
@@ -109,6 +113,11 @@ necessary. About six H1 trades per year means years, not a 14-day soak, to F4.
 `--acknowledge <signal candle UTC>` records an operator-explained missing entry.
 Record its reason in the soak log; acknowledgements must recur in daily args.
 No signal from the candle containing the order is used to justify the entry.
+F1 covers entries only. The report lists late or missing signal exits in
+`fidelity.exits_late_or_missing` (with `exit_signal_candle` and
+`exit_delay_candles` per trade in `fidelity.exits`): a signal exit submitted
+outside `[S + step, S + 2 step)` for exit signal candle S, or a position still
+open after it. No criterion reads this list; the operator must explain it.
 F1 requires signal coverage from the candle immediately preceding the declared
 start. Later matched trades cannot make up for missing startup coverage; known
 defects still cause STOP. Coverage is checked at submission time, even if the
@@ -120,6 +129,11 @@ H2 uses the same fills normalized to €1,000, with sizing computed from the ful
 120-return warmup ending before original order submission. Only equity marks
 are sliced to the evaluation window. The JSON reports sizing coverage, closed
 sample size, eligibility and `INCONCLUSIVE`, `GO` or `NO_GO` explicitly.
+Once 30 trades have closed, `h2_paired` uses the first 30 by close date and
+marks no candle after the 30th close. F1 and F2 are taken from the same trades and
+window, so later trades and signals cannot change the verdict; only an operator's
+`--acknowledge` for a signal inside that window still can. An F3 stop with 20 to
+29 closed trades uses the closed trades only.
 
 F1 and F2 must pass and all sizing history must be present. Normally 30 closed
 trades are required; an F3 drawdown stop permits evaluation at 20. An F1/F2

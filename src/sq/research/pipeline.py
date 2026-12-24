@@ -6,6 +6,9 @@ result under RECORD_DIR with provenance. Every backtest writes both
 `<run>.json` (Freqtrade's metrics) and `mtm-<run>.json` (marked-to-market
 metrics on the fixed notional, which decide H1's criteria).
 
+No step replaces an existing record unless `overwrite` is set; held-out records
+cannot be replaced at all.
+
 Every step takes its paths as keyword arguments defaulting to h1.py's
 constants, so callers can point a run at a temporary directory without
 changing the Freqtrade argv the step builds.
@@ -31,7 +34,51 @@ def _compact_date(date: str) -> str:
     return date.replace("-", "")
 
 
+def _refuse_existing(*targets: Path, overwrite: bool) -> None:
+    """Records are evidence: replacing one has to be asked for."""
+    for target in targets:
+        if target.exists() and not overwrite:
+            raise SystemExit(f"{target}: record already exists; pass --overwrite to replace it.")
+
+
+def _refuse_held_out(*targets: Path) -> None:
+    """Held-out records are never replaced by a command (ADR-0005: one evaluation only)."""
+    for target in targets:
+        if target.exists():
+            raise SystemExit(
+                f"{target}: held-out record already exists (ADR-0005: one evaluation only); "
+                "deleting it by hand is the override."
+            )
+
+
+def _require_manifest_data(datadir: Path, pair: str, timeframe: str, manifest_path: Path) -> Path:
+    """`pair`'s candle file, refused unless it is the one the data manifest records."""
+    feather = data_manifest.feather_path(datadir, pair, timeframe)
+    if not manifest_path.exists():
+        raise SystemExit(f"{manifest_path}: data manifest not found; write it before recording.")
+    entries = json.loads(manifest_path.read_text())["entries"]
+    recorded = next((e["sha256"] for e in entries if e["file"] == feather.name), None)
+    if recorded is None:
+        raise SystemExit(f"{feather.name}: no entry in the data manifest {manifest_path}.")
+    if recorded != provenance.sha256_file(feather):
+        raise SystemExit(f"{feather}: differs from the data manifest {manifest_path}.")
+    return feather
+
+
+def _require_coverage(dates: pd.Series, start: pd.Timestamp, last: pd.Timestamp) -> None:
+    """ValueError unless the candle dates reach from within 3 days of `start`
+    (the BTC/EUR feed begins on 2020-01-03) to at least `last`."""
+    if dates.empty or dates.min() > start + pd.Timedelta(days=3) or dates.max() < last:
+        span = "none" if dates.empty else f"{dates.min()} to {dates.max()}"
+        raise ValueError(f"candles ({span}) do not cover {start} to {last}")
+
+
 # --- backtesting -------------------------------------------------------
+
+
+def _base_strategy_file(run: h1.BacktestRun) -> Path | None:
+    """The frozen H1 file that the strategies under research/strategies subclass."""
+    return h1.H1_STRATEGY_FILE if run.strategy_path == h1.SENSITIVITY_STRATEGY_PATH else None
 
 
 def _latest_result_zip(results_dir: Path) -> Path:
@@ -46,6 +93,7 @@ def write_summary(
     *,
     record_dir: Path = h1.RECORD_DIR,
     manifest_path: Path = h1.MANIFEST,
+    config: Path = h1.CONFIG,
 ) -> None:
     """Write `<record_dir>/<run.name>.json`: the backtest's metrics and
     provenance, from the latest result in `results_dir`."""
@@ -62,6 +110,8 @@ def write_summary(
             fee=run.fee,
             strategy_file=run.strategy_file,
             manifest_path=manifest_path,
+            config=config,
+            base_strategy_file=_base_strategy_file(run),
         ),
     }
     out = record_dir / f"{run.name}.json"
@@ -79,6 +129,7 @@ def write_mtm(
     manifest_path: Path = h1.MANIFEST,
     datadir: Path = h1.DATADIR,
     wallet: float = h1.NOTIONAL,
+    config: Path = h1.CONFIG,
 ) -> None:
     """Write `<record_dir>/mtm-<run.name>.json`: the marked-to-market report
     for the latest result in `results_dir`, with provenance."""
@@ -106,7 +157,10 @@ def write_mtm(
         wallet=wallet,
     )
     report["provenance"] = provenance.build_mtm_provenance(
-        strategy_file=run.strategy_file, manifest_path=manifest_path
+        strategy_file=run.strategy_file,
+        manifest_path=manifest_path,
+        config=config,
+        base_strategy_file=_base_strategy_file(run),
     )
     out = record_dir / f"mtm-{run.name}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -122,14 +176,23 @@ def backtest(
     record_dir: Path = h1.RECORD_DIR,
     manifest_path: Path = h1.MANIFEST,
     datadir: Path = h1.DATADIR,
+    overwrite: bool = False,
 ) -> None:
     """Run one `freqtrade backtesting` invocation and record its summary and
     marked-to-market report."""
-    if run.period == "heldout" and (record_dir / f"{run.name}.json").exists():
-        raise SystemExit(
-            f"{run.name}: held-out record already exists (ADR-0005: one evaluation only); "
-            "deleting the record by hand is the override."
-        )
+    summary_file = record_dir / f"{run.name}.json"
+    if run.period != "heldout":
+        _refuse_existing(summary_file, record_dir / f"mtm-{run.name}.json", overwrite=overwrite)
+    else:
+        _refuse_held_out(summary_file, record_dir / f"mtm-{run.name}.json")
+    feather = _require_manifest_data(datadir, run.pair, h1.TIMEFRAME, manifest_path)
+    # write_mtm marks through the period's last day; that bound is exclusive.
+    start = pd.Timestamp(run.start, tz="UTC")
+    end = pd.Timestamp(run.end, tz="UTC") + pd.Timedelta(days=1)
+    dates = pd.read_feather(feather)["date"]
+    _require_coverage(
+        dates[(dates >= start) & (dates < end)], start, end - pd.Timedelta(h1.TIMEFRAME)
+    )
     results_dir = backtest_root / run.name
     # --backtest-directory only writes timestamped results *inside* the given
     # path if that path already exists as a directory; otherwise it treats it
@@ -161,8 +224,17 @@ def backtest(
 
     # Summary last: it is the file the held-out guard above checks, so a failed
     # mtm write must leave it absent and the run repeatable.
-    write_mtm(run, results_dir, record_dir=record_dir, manifest_path=manifest_path, datadir=datadir)
-    write_summary(run, results_dir, record_dir=record_dir, manifest_path=manifest_path)
+    write_mtm(
+        run,
+        results_dir,
+        record_dir=record_dir,
+        manifest_path=manifest_path,
+        datadir=datadir,
+        config=config,
+    )
+    write_summary(
+        run, results_dir, record_dir=record_dir, manifest_path=manifest_path, config=config
+    )
 
 
 # --- bias checks ---------------------------------------------------------
@@ -210,18 +282,24 @@ def benchmark(
     timeframe: str = h1.TIMEFRAME,
     datadir: Path = h1.DATADIR,
     record_dir: Path = h1.RECORD_DIR,
+    manifest_path: Path = h1.MANIFEST,
+    overwrite: bool = False,
 ) -> dict:
     """Buy-and-hold return/drawdown for a predeclared period (default pair
     BTC/EUR); writes `<record_dir>/benchmark-<period>-<pair>.json`."""
     start, end = h1.BENCHMARK_PERIODS[period]
+    out = record_dir / f"benchmark-{period}-{pair.replace('/', '_')}.json"
+    if period == "heldout":
+        _refuse_held_out(out)
+    _refuse_existing(out, overwrite=overwrite)
+    _require_manifest_data(datadir, pair, timeframe, manifest_path)
     candles = _load_close_series(datadir, pair, timeframe, start, end)
+    _require_coverage(candles["date"], pd.Timestamp(start, tz="UTC"), pd.Timestamp(end, tz="UTC"))
     result = metrics.buy_and_hold(
         pair=pair, timeframe=timeframe, start=start, end=end, candles=candles, fee=fee
     )
     result["generated_at"] = datetime.now(UTC).isoformat()
 
-    out_pair = pair.replace("/", "_")
-    out = record_dir / f"benchmark-{period}-{out_pair}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     provenance.atomic_write_text(out, json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(f"Wrote {out}")
@@ -229,15 +307,22 @@ def benchmark(
     return result
 
 
-def manifest(*, datadir: Path = h1.DATADIR, out: Path = h1.MANIFEST) -> dict:
+def manifest(
+    *, datadir: Path = h1.DATADIR, out: Path = h1.MANIFEST, overwrite: bool = False
+) -> dict:
     """Write research/data-manifest.json."""
+    _refuse_existing(out, overwrite=overwrite)
     return data_manifest.write_manifest(datadir, out)
 
 
-def proxy_check(*, datadir: Path = h1.DATADIR, record_dir: Path = h1.RECORD_DIR) -> int:
+def proxy_check(
+    *, datadir: Path = h1.DATADIR, record_dir: Path = h1.RECORD_DIR, overwrite: bool = False
+) -> int:
     """Validate the Binance-as-Kraken proxy (ADR-0002); returns nonzero if
     the gate fails (the result is still written)."""
-    return proxy_check_module.run(datadir, record_dir / "proxy-check.json")
+    out = record_dir / "proxy-check.json"
+    _refuse_existing(out, overwrite=overwrite)
+    return proxy_check_module.run(datadir, out)
 
 
 def equity_curves(
@@ -245,8 +330,9 @@ def equity_curves(
     experiment: Path = h1.RECORD_DIR,
     datadir: Path = h1.DATADIR,
     out: Path | None = None,
+    overwrite: bool = False,
 ) -> None:
     """Daily equity curves of the recorded BTC/EUR runs for the Pages demo."""
-    equity_curves_module.build_equity_curves(
-        experiment, datadir, out or (experiment / "equity-curves.json")
-    )
+    out = out or (experiment / "equity-curves.json")
+    _refuse_existing(out, overwrite=overwrite)
+    equity_curves_module.build_equity_curves(experiment, datadir, out)

@@ -10,9 +10,10 @@ OnFailure=sq-alert@%n.service
 # Type=oneshot + RemainAfterExit=yes, not Type=simple running `docker compose
 # up` in the foreground: `docker compose up -d` starts the container(s) and
 # returns immediately, handing ongoing supervision to the Docker daemon,
-# which already restarts the container per compose.yaml's
-# `restart: unless-stopped` policy (including after a host reboot, once
-# docker.service itself is back). Wrapping a foregrounded `docker compose up`
+# which already restarts a crashed container per compose.yaml's
+# `restart: unless-stopped` policy. After a clean host reboot this unit brings
+# it back: ExecStop= stops the container, and the policy leaves a stopped one
+# stopped. Wrapping a foregrounded `docker compose up`
 # in a Type=simple unit would make systemd supervise the compose CLI process
 # instead of the container, duplicating and fighting with Docker's own
 # restart policy. This unit's job is just to ensure the stack is created

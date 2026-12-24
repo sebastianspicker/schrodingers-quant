@@ -32,18 +32,19 @@ machine. For a server, use the runbooks:
 | `make validate-local` | Also base + `config/local/vps.json` + `config/local/secrets.json`, each if present |
 | `make validate-live` / `make validate-vps` | Base + tracked live or VPS overlay |
 | `make validate-report` | Checks the forward CLI, ORM schema and H2 callback against the pinned Freqtrade image (`tests/check_freqtrade_contract.py`); needs Docker |
-| `make ci` | `make check` (so the unit tests too) plus the base, live and VPS validations above |
+| `make validate-stack` | Checks the bot service that Compose would run (no `FREQTRADE__` variables, ports on 127.0.0.1 only, the pinned image, config and strategies from the repository) and validates exactly its config files; needs Docker |
+| `make ci` | `make check` (so the unit tests too) plus the base, live, VPS, report and stack validations above |
 | `make research ARGS="…"` | `python -m sq.research` subcommands in the `research` service; with no argument it lists them |
 | `make preflight ARGS="--pair BTC/EUR --stake 8"` | Read-only Kraken feasibility check; the stoploss defaults to the strategy's |
 | `make preflight-live ARGS="--pair BTC/EUR --stake 8"` | Same check with live layers; requires authenticated fee and balance reads |
 | `make reconcile` | Read-only comparison of the trade database with Kraken; needs secrets |
 | `make forward-report ARGS="…"` | Read-only forward paper-trading report from the trade database and public Kraken candles; exit 0 CONTINUE, 4 STOP, 1 error. No credentials with the default config |
-| `make backup` | `ops/backup.sh`: every `user_data/runtime/*.sqlite` plus the Jev records |
-| `make retention` | `ops/retention.sh`: prunes dangling images and superseded Freqtrade images other than the pinned digest (dry-run unless `ARGS=--apply`) |
+| `make backup` | `ops/backup.sh`: every `user_data/runtime/*.sqlite`, the Jev records, the tracked config and the forward reports |
+| `make retention` | `ops/retention.sh`: removes superseded Freqtrade images other than the pinned digest (dry-run unless `ARGS=--apply`) |
 | `make pull` | Pulls the Compose images for the `tools` and `jev` profiles (`--ignore-buildable`); needs Docker |
 | `make format` | Formats the code in place (`ruff format .`); `make check` only verifies it |
 | `make up`, `make down`, `make logs`, `make status` | Local container lifecycle |
-| `make research ARGS=equity-curves`, then `sh pages/build.sh` | Rebuild the demo's data from the recorded backtests and assemble the site in `build/pages/` (published only by manually running `.github/workflows/pages.yml` on `main`) |
+| `sh pages/build.sh` | Assembles the demo from the tracked records in `build/pages/` (published only by manually running `.github/workflows/pages.yml` on `main`). `equity-curves.json` itself cannot be rebuilt: the raw backtest exports of the recorded runs are not in the repository |
 
 `make up` starts only the bot, whose state is `stopped` until `/start`. Every
 other in-image command runs as `docker compose run --rm <tools|research> …`
@@ -87,6 +88,5 @@ live pilot.
 | `stopped` state | The bot runs but opens no trades until `/start`. |
 | Preflight | A read-only check that a stake can enter and still exit at the stop after fees, minimums and precision. |
 | Reconciliation | A read-only comparison of the bot's trade database with the exchange. |
-| Dangling image | An old, untagged Docker image layer that nothing uses. |
 | Compose profile | A named group of Compose services that only start when that profile is requested. |
 | Soak | A 14-day unattended dry-run on the VPS, with drills. |

@@ -1,12 +1,16 @@
 """Read-only daily reconciliation between Freqtrade's trade DB and Kraken history.
 
 Compares, for the bot's whitelisted pair(s):
-  - every exchange-closed order maps to a DB order by exchange order id;
+  - every exchange order that is closed, or ended with a fill, maps to a DB
+    order by exchange order id;
   - filled amount and (where the fee currency is the base asset) fee match
     within a tolerance relative to the order size, plus a tiny absolute floor;
+  - cost in the quote currency, where both sides report one (floor one cent);
   - every filled, closed DB order dated inside the window appears in the
     exchange history (no dry-run or phantom fills);
   - no DB order marked open that the exchange reports closed or canceled;
+  - no order open on the exchange that the DB does not know, and no DB order
+    marked open that the exchange lists neither as open nor as closed;
   - base-asset balance vs. the sum of open-trade amounts (dust).
 
 Opens the SQLite DB read-only (`file:...?mode=ro`). Credentials are read only
@@ -30,6 +34,7 @@ from sq.live import (
     SafeMessageError,
     cli_error,
     db_path_from_url,
+    exchange_api_key,
     read_only_uri,
     trade_db_error,
 )
@@ -50,6 +55,9 @@ DEFAULT_AMOUNT_TOLERANCE = 1e-8
 DEFAULT_FEE_TOLERANCE = 1e-8
 DEFAULT_DUST_TOLERANCE = 1e-7
 DEFAULT_MAX_PAGES = 20
+COST_TOLERANCE = 0.01  # quote currency: one cent
+# Wider than the daily schedule, so a skipped run leaves no unchecked gap.
+DEFAULT_LOOKBACK = timedelta(days=7)
 
 
 # --- Pure computation -------------------------------------------------------
@@ -101,6 +109,27 @@ def differs(a: float, b: float, absolute: float, relative: float) -> bool:
     return abs(a - b) > absolute + relative * max(abs(a), abs(b))
 
 
+def has_final_fill(order: ExchangeOrder) -> bool:
+    """Whether the order's fill is settled and must be in the DB: closed, or
+    ended otherwise (canceled, expired) with something filled."""
+    return order.status != "open" and (order.status == "closed" or order.filled > 0)
+
+
+def fees_not_compared(
+    db_orders: list[DbOrder], exchange_orders: list[ExchangeOrder], base_currency: str
+) -> list[str]:
+    """Ids of filled orders whose fee `reconcile` could not check: the DB holds
+    only the base-currency fee, so a quote-currency (or absent) fee is skipped."""
+    known = {order.order_id for order in db_orders}
+    return [
+        order.order_id
+        for order in exchange_orders
+        if order.order_id in known
+        and has_final_fill(order)
+        and (order.fee_currency != base_currency or order.fee_cost is None)
+    ]
+
+
 def reconcile(
     db_orders: list[DbOrder],
     exchange_orders: list[ExchangeOrder],
@@ -125,7 +154,15 @@ def reconcile(
 
     for exchange_order in exchange_orders:
         db_order = db_by_id.get(exchange_order.order_id)
-        if exchange_order.status != "closed":
+        if exchange_order.status == "open" and db_order is None:
+            mismatches.append(
+                Mismatch(
+                    "unknown_open_order",
+                    f"exchange order {exchange_order.order_id} ({exchange_order.pair}) "
+                    "is open on Kraken but has no matching DB order",
+                )
+            )
+        if not has_final_fill(exchange_order):
             continue
         if db_order is None:
             mismatches.append(
@@ -142,6 +179,18 @@ def reconcile(
                     "amount_mismatch",
                     f"order {exchange_order.order_id}: DB filled {db_order.filled} vs "
                     f"exchange filled {exchange_order.filled}",
+                )
+            )
+        if (
+            db_order.cost > 0
+            and exchange_order.cost > 0
+            and differs(db_order.cost, exchange_order.cost, COST_TOLERANCE, relative_tolerance)
+        ):
+            mismatches.append(
+                Mismatch(
+                    "cost_mismatch",
+                    f"order {exchange_order.order_id}: DB cost {db_order.cost} vs "
+                    f"exchange cost {exchange_order.cost}",
                 )
             )
         if exchange_order.fee_currency == base_currency and exchange_order.fee_cost is not None:
@@ -161,7 +210,15 @@ def reconcile(
         if not db_order.is_open:
             continue
         exchange_order = exchange_by_id.get(db_order.order_id)
-        if exchange_order is not None and exchange_order.status in ("closed", "canceled"):
+        if exchange_order is None:
+            mismatches.append(
+                Mismatch(
+                    "missing_open_order",
+                    f"DB order {db_order.order_id} ({db_order.pair}) is open but Kraken lists "
+                    "it neither as open nor as closed",
+                )
+            )
+        elif exchange_order.status in ("closed", "canceled", "expired", "rejected"):
             mismatches.append(
                 Mismatch(
                     "stale_open_order",
@@ -203,6 +260,11 @@ def reconcile(
     return mismatches
 
 
+def default_since(now: datetime) -> datetime:
+    """The cursor without `--since`."""
+    return now - DEFAULT_LOOKBACK
+
+
 def oldest_open_order_date(db_orders: list[DbOrder]) -> datetime | None:
     """Earliest `order_date` among still-open DB orders, or None if there are none."""
     open_dates = [order.order_date for order in db_orders if order.is_open and order.order_date]
@@ -213,7 +275,7 @@ def compute_effective_since(base_since: datetime, oldest_open: datetime | None) 
     """The earlier of the default/explicit `--since` cursor and the oldest open order.
 
     A daily run being skipped must not let a stale open order fall outside the
-    lookback window; the page bound (`--max-pages`/`--page-size`) is unaffected,
+    lookback window; the page bound (`--max-pages`) is unaffected,
     this only moves the pagination's starting cursor further back.
     """
     if oldest_open is not None and oldest_open < base_since:
@@ -311,6 +373,10 @@ def fetch_exchange_orders(
     later account pages still contain that symbol.  An empty account page is
     the only completion signal; reaching the configured bound raises instead
     of returning a prefix that could be reported as a clean reconciliation.
+
+    The cursor goes to Kraken (`start`, matching open or close time), not to
+    ccxt's `since`: ccxt also filters the returned page locally by open time,
+    which would drop an order placed before the cursor and filled after it.
     """
     if max_pages <= 0:
         raise SafeMessageError("max_pages must be positive")
@@ -321,9 +387,9 @@ def fetch_exchange_orders(
     for _ in range(max_pages):
         page = client.fetch_closed_orders(
             None,
-            since=since_ms,
+            since=None,
             limit=None,
-            params={"ofs": offset},
+            params={"ofs": offset, "start": since_ms // 1000, "closetime": "both"},
         )
         if not page:
             break
@@ -341,35 +407,40 @@ def fetch_exchange_orders(
             f"Kraken closed-order history reached the {max_pages}-page safety limit"
         )
 
-    return [
-        ExchangeOrder(
-            order_id=str(order["id"]),
-            pair=pair,
-            side=order.get("side", ""),
-            status=order.get("status", ""),
-            filled=order.get("filled") or 0.0,
-            amount=order.get("amount") or 0.0,
-            cost=order.get("cost") or 0.0,
-            fee_cost=(order.get("fee") or {}).get("cost"),
-            fee_currency=(order.get("fee") or {}).get("currency"),
-        )
-        for order in orders
-    ]
+    return [to_exchange_order(order, pair) for order in orders]
+
+
+def to_exchange_order(order: dict[str, Any], pair: str) -> ExchangeOrder:
+    return ExchangeOrder(
+        order_id=str(order["id"]),
+        pair=pair,
+        side=order.get("side", ""),
+        status=order.get("status", ""),
+        filled=order.get("filled") or 0.0,
+        amount=order.get("amount") or 0.0,
+        cost=order.get("cost") or 0.0,
+        fee_cost=(order.get("fee") or {}).get("cost"),
+        fee_currency=(order.get("fee") or {}).get("currency"),
+    )
 
 
 def fetch_base_balance(client: Any, base_currency: str) -> float:
     """Read-only total (free + used) balance of the base currency."""
     balance = client.fetch_balance()
-    entry = balance.get(base_currency)
-    if entry is None:
-        # ccxt commonly omits zero-balance currencies from the per-currency
-        # mapping.  Treat omission as zero so an open DB position cannot skip
-        # the balance comparison and incorrectly reconcile cleanly.
-        return 0.0
-    total = entry.get("total") if isinstance(entry, dict) else None
-    if total is None:
-        raise SafeMessageError(f"Exchange balance for {base_currency} had no total")
-    return float(total)
+    # ccxt commonly omits zero-balance currencies from the per-currency mapping.
+    # Treat omission as zero so an open DB position cannot skip the balance
+    # comparison and incorrectly reconcile cleanly. `.F` is Kraken's rewards
+    # balance, which Freqtrade adds to the plain one.
+    amount = 0.0
+    for code in (base_currency, f"{base_currency}.F"):
+        entry = balance.get(code)
+        if entry is None:
+            continue
+        total = entry.get("total") if isinstance(entry, dict) else None
+        if total is None:
+            raise SafeMessageError(f"Exchange balance for {code} had no total")
+        amount += float(total)
+    return amount
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -388,7 +459,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--since",
         help=(
             "ISO 8601 cursor, e.g. 2026-09-23T00:00:00Z; without a timezone it is UTC. "
-            "Defaults to 24 hours ago."
+            "Defaults to 7 days ago."
         ),
     )
     parser.add_argument("--max-pages", type=int, default=DEFAULT_MAX_PAGES)
@@ -428,7 +499,7 @@ def main() -> int:
     config = load_config(config_paths, RunMode.UTIL_NO_EXCHANGE)
 
     exchange_cfg = config.get("exchange", {})
-    key = exchange_cfg.get("key") or ""
+    key = exchange_api_key(exchange_cfg)
     secret = exchange_cfg.get("secret") or ""
     if not key or not secret:
         raise SafeMessageError(
@@ -440,22 +511,28 @@ def main() -> int:
     if not pairs:
         raise SafeMessageError("No pairs in the merged config's exchange.pair_whitelist")
 
-    base_since = parse_since(args.since) if args.since else datetime.now(UTC) - timedelta(hours=24)
+    base_since = parse_since(args.since) if args.since else default_since(datetime.now(UTC))
 
     db_orders, open_trade_base_amounts = read_db_orders(config["db_url"], pairs)
 
     # A skipped daily run must not push a still-open order outside the lookback
     # window: widen the cursor to the oldest open DB order if it predates
-    # base_since. The page bound (--page-size/--max-pages) is unchanged.
+    # base_since. The page bound (--max-pages) is unchanged.
     since = compute_effective_since(base_since, oldest_open_order_date(db_orders))
     since_ms = int(since.timestamp() * 1000)
 
     client = ccxt.kraken({"enableRateLimit": True, "apiKey": key, "secret": secret})
 
     all_mismatches: list[Mismatch] = []
+    unchecked_fees: list[str] = []
     for pair in pairs:
         base_currency = pair.split("/")[0]
+        # Open before closed: an order that closes between the two reads is then in
+        # both lists (the closed state wins) rather than in neither.
+        open_orders = [to_exchange_order(o, pair) for o in client.fetch_open_orders(pair)]
         exchange_orders = fetch_exchange_orders(client, pair, since_ms, args.max_pages)
+        closed_ids = {order.order_id for order in exchange_orders}
+        exchange_orders += [o for o in open_orders if o.order_id not in closed_ids]
         base_balance = fetch_base_balance(client, base_currency)
         pair_db_orders = [order for order in db_orders if order.pair == pair]
         mismatches = reconcile(
@@ -471,12 +548,14 @@ def main() -> int:
             since=since,
         )
         all_mismatches.extend(mismatches)
+        unchecked_fees += fees_not_compared(pair_db_orders, exchange_orders, base_currency)
 
     report = {
         "pairs": pairs,
         "since": since.isoformat(),
         "match": not all_mismatches,
         "mismatches": [asdict(mismatch) for mismatch in all_mismatches],
+        "fees_not_compared": unchecked_fees,
     }
     print(json.dumps(report, indent=2))
     return 0 if not all_mismatches else 3

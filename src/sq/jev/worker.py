@@ -68,6 +68,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_QUEUE_MAXSIZE = 50
 DEFAULT_POLL_INTERVAL_SECONDS = 15.0
+# The bot re-reads assessments.jsonl every few seconds: bound the provider's text.
+MAX_RATIONALE_CHARS = 4000
+MAX_MODEL_CHARS = 200
 
 CURSOR_FILENAME = "worker_cursor.txt"
 LOCK_FILENAME = "worker.lock"
@@ -344,11 +347,11 @@ def build_assessment_record(
         "candidate_id": candidate.get("candidate_id"),
         "input": candidate,
         "input_timestamp": candidate.get("observed_at"),
-        "model": model,
-        "model_version": model_version,
+        "model": model[:MAX_MODEL_CHARS],
+        "model_version": model_version[:MAX_MODEL_CHARS],
         "prompt_version": prompt_version,
         "decision": decision,
-        "rationale": rationale,
+        "rationale": rationale[:MAX_RATIONALE_CHARS],
         "confidence": confidence,
         "requested_at": requested_at.isoformat(),
         "available_at": available_at.isoformat(),

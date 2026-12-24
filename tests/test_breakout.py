@@ -84,8 +84,8 @@ def test_simulator_reproduces_recorded_run(candles, record, key):
         assert simulated.open_date.strftime("%Y-%m-%d %H:%M") == recorded["open"]
         assert simulated.close_date.strftime("%Y-%m-%d %H:%M") == recorded["close"]
         assert simulated.exit_reason == recorded["exit"]
-        # The two price feeds differ in the last decimals of a few candles.
-        assert simulated.profit_ratio * 100 == pytest.approx(recorded["return_pct"], abs=0.05)
+        # Recorded returns have two decimals.
+        assert simulated.profit_ratio * 100 == pytest.approx(recorded["return_pct"], abs=0.0051)
     summary = breakout.summary(trades, candles, start, end)
     assert summary["net_return_pct"] == pytest.approx(run["net_return_pct"], abs=0.02)
     assert summary["mtm_max_drawdown_pct"] == pytest.approx(run["mtm_max_drawdown_pct"], abs=0.02)

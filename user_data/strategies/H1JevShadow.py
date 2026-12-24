@@ -41,14 +41,15 @@ Modes:
 
 A candidate is one (strategy, pair, signal candle) entry opportunity:
 `candidate_id` is a stable sha256 of the strategy class name, pair, the
-signal candle's UTC open/close-basis timestamp (the last row of
+signal candle's UTC timestamp (the last row of
 `self.dp.get_analyzed_dataframe(pair, self.timeframe)`, i.e. the last *closed*
 candle, per `process_only_new_candles = True`) and a "strategy file identity"
 hash: sha256 of the concatenated `inspect.getsource()` of this class and every
 non-Freqtrade base class in its MRO (in practice: this file plus the frozen
 `H1ChannelBreakout.py`, excluding `IStrategy` itself). Candidates are appended
 once per `candidate_id` to `<dir>/candidates.jsonl`, deduplicated against
-already-recorded ids.
+already-recorded ids. A candidate is recorded after the signal candle closed
+(the timestamp is its open time; it closes 4 h later).
 
 ## Why `confirm_trade_entry` must never raise
 
@@ -62,9 +63,10 @@ i.e. **allow the entry**. An uncaught exception in filter mode would therefore
 silently defeat the filter and let the entry through, the opposite of "missing
 or expired assessment blocks only new entries." This module therefore wraps
 its own logic in `try/except Exception` and returns `False` explicitly on any
-internal error in filter mode (record/lookup failures, a malformed assessment
-line, a missing DataProvider, etc.), rather than relying on Freqtrade's
-built-in exception handling.
+internal error in filter mode (record/lookup failures, a missing DataProvider,
+etc.), rather than relying on Freqtrade's built-in exception handling.
+Malformed assessment lines are logged and skipped; the entry is blocked only if
+no valid approval remains.
 
 ## Confirm-trade-entry retry window (filter mode latency requirement)
 
@@ -108,6 +110,7 @@ import inspect
 import json
 import logging
 import os
+import stat
 import types
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -121,9 +124,12 @@ DEFAULT_MODE = "off"
 MODES = ("off", "shadow", "filter")
 DEFAULT_DIR = "/freqtrade/user_data/runtime/jev"
 DEFAULT_TTL_MINUTES = 60.0
+MAX_TTL_MINUTES = 1440.0
+CONFIG_KEYS = ("mode", "assessment_ttl_minutes", "dir")
 
 CANDIDATES_FILENAME = "candidates.jsonl"
 ASSESSMENTS_FILENAME = "assessments.jsonl"
+MAX_JEV_FILE_BYTES = 16 * 1024 * 1024
 
 
 def _class_source(cls: type) -> str | None:
@@ -201,12 +207,31 @@ def _candidate_id(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def _open_regular(path: Path, flags: int) -> int:
+    """Open a file in the shared directory, which the worker can also write to.
+
+    OSError for a symlink, anything but a regular file, or one above
+    MAX_JEV_FILE_BYTES. O_NONBLOCK keeps a FIFO from hanging the trading loop.
+    """
+    fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o666)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_JEV_FILE_BYTES:
+            raise OSError(
+                f"Jev: {path} is not a regular file of at most {MAX_JEV_FILE_BYTES} bytes"
+            )
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
 def _append_json_line(path: Path, record: dict) -> None:
     # A single write() call of one line is atomic against other appenders on
     # POSIX for the line lengths this module produces (well under PIPE_BUF);
     # this module has exactly one writer (the live strategy process) anyway.
     line = json.dumps(record, sort_keys=True) + "\n"
-    with open(path, "a+b") as fh:
+    with os.fdopen(_open_regular(path, os.O_RDWR | os.O_APPEND | os.O_CREAT), "a+b") as fh:
         # After a torn write (disk full, kill) start on a fresh line instead of gluing on.
         end = fh.seek(0, os.SEEK_END)
         if end:
@@ -218,11 +243,13 @@ def _append_json_line(path: Path, record: dict) -> None:
 
 def _read_jsonl(path: Path):
     """Yield parsed records from a JSONL file; skip and log malformed lines."""
-    if not path.exists():
+    try:
+        fd = _open_regular(path, os.O_RDONLY)
+    except FileNotFoundError:
         return
     # Binary lines: a bad byte fails json.loads for that line only (UnicodeDecodeError
     # is a ValueError) instead of aborting the text-mode iteration of the whole file.
-    with open(path, "rb") as fh:
+    with os.fdopen(fd, "rb") as fh:
         for line_number, raw_line in enumerate(fh, start=1):
             line = raw_line.strip()
             if not line:
@@ -295,11 +322,17 @@ class H1JevShadow(H1ChannelBreakout):
         see the module docstring.)
         """
         raw = self.config.get("jev")
+        for key in self.config:
+            if key != "jev" and str(key).lower() == "jev":
+                raise ValueError(f"Jev: config key {key!r} must be spelled 'jev'")
         if "jev" in self.config:
             if not isinstance(raw, dict):
                 raise ValueError(f"Jev: the 'jev' config must be an object, got {raw!r}")
             if "mode" not in raw:
                 raise ValueError(f"Jev: the 'jev' config has no 'mode' (one of {MODES})")
+            unknown = [key for key in raw if key not in CONFIG_KEYS]
+            if unknown:
+                raise ValueError(f"Jev: unknown 'jev' keys {unknown}; expected {CONFIG_KEYS}")
         mode = self._jev_config().get("mode", DEFAULT_MODE)
         if mode not in MODES:
             raise ValueError(f"Jev: unknown mode {mode!r}; expected one of {MODES}")
@@ -313,8 +346,12 @@ class H1JevShadow(H1ChannelBreakout):
             raise ValueError(
                 f"Jev: 'assessment_ttl_minutes' must be a number, got {ttl!r}"
             ) from None
-        if not 0 < ttl_minutes < float("inf"):
-            raise ValueError(f"Jev: 'assessment_ttl_minutes' must be positive, got {ttl!r}")
+        # A bool is an int to float(): `true` would become a one-minute TTL.
+        if isinstance(ttl, bool) or not 0 < ttl_minutes <= MAX_TTL_MINUTES:
+            raise ValueError(
+                f"Jev: 'assessment_ttl_minutes' must be above 0 and at most "
+                f"{MAX_TTL_MINUTES:.0f}, got {ttl!r}"
+            )
         logger.info("Jev: effective mode %r (dir=%s, ttl=%s min)", mode, directory, ttl_minutes)
 
     def _jev_config(self) -> dict:

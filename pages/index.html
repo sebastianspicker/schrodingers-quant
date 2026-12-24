@@ -3,116 +3,238 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>H1 backtest record · Schrödingers Quant</title>
+  <title>H1 decision record · Schrödingers Quant</title>
   <meta name="description" content="Backtest record for H1, a long-only 20/10-day channel breakout on BTC/EUR 4h: predeclared protocol, marked-to-market equity against buy-and-hold, trade-level statistics and known limitations. No live or paper-trading results yet.">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1116" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://sebastianspicker.github.io/schrodingers-quant/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="H1 decision record · Schrödingers Quant">
+  <meta property="og:description" content="GO, marginal: paper trading only. The record does not show an edge. A predeclared BTC/EUR breakout rule, tested on historical data.">
+  <meta property="og:url" content="https://sebastianspicker.github.io/schrodingers-quant/">
+  <meta property="og:image" content="https://sebastianspicker.github.io/schrodingers-quant/assets/social.png">
+  <meta property="og:image:alt" content="GO, marginal. The record does not show an edge. The 95 % interval of the mean trade includes zero.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="assets/fonts/commit-mono-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/style.css">
   <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
-  <a class="skip" href="#results">Skip to results</a>
+  <a class="skip" href="#runs">Skip to results</a>
 
   <header class="top">
     <div class="wrap top-row">
-      <a class="brand" href="./">Schrödingers Quant</a>
+      <a class="brand" href="./" aria-label="Schrödingers Quant"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M2 6a6 6 0 1 0 12 0a6 6 0 1 0 -12 0zM18 6a6 6 0 1 0 12 0a6 6 0 1 0 -12 0zM22 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM7 23a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 23a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z"/></svg><svg class="brand-word" viewBox="0 0 280.7 34" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M10.3 26.3Q8.4 26.3 6.8 26Q5.2 25.7 3.9 25Q2.7 24.3 2 23.2Q1.3 22 1.3 20.3Q1.3 20.2 1.3 20.1Q1.3 20 1.3 19.9H5.8Q5.8 20 5.8 20.1Q5.8 20.3 5.8 20.4Q5.8 21.2 6.3 21.8Q6.9 22.3 7.8 22.5Q8.8 22.8 10.1 22.8Q10.8 22.8 11.4 22.7Q12 22.7 12.5 22.5Q13 22.4 13.4 22.2Q13.8 21.9 14 21.6Q14.2 21.3 14.2 20.9Q14.2 20.3 13.6 19.9Q13.1 19.4 12.2 19.2Q11.3 18.9 10.2 18.7Q9.1 18.4 7.9 18.2Q6.7 17.9 5.6 17.5Q4.5 17.1 3.6 16.5Q2.7 15.9 2.2 14.9Q1.7 14 1.7 12.6Q1.7 11.2 2.3 10.2Q3 9.1 4.1 8.4Q5.3 7.8 6.8 7.5Q8.3 7.1 10.1 7.1Q11.9 7.1 13.4 7.5Q14.9 7.8 16 8.5Q17.1 9.2 17.7 10.2Q18.4 11.2 18.4 12.6V13H13.9V12.8Q13.9 12.1 13.4 11.6Q13 11.1 12.2 10.9Q11.4 10.6 10.3 10.6Q9 10.6 8.1 10.8Q7.3 11 6.9 11.4Q6.4 11.8 6.4 12.3Q6.4 12.9 7 13.2Q7.5 13.6 8.4 13.9Q9.3 14.1 10.4 14.4Q11.5 14.6 12.7 14.8Q13.9 15.1 15 15.5Q16.1 15.9 17 16.5Q17.9 17.1 18.4 18Q18.9 18.9 18.9 20.3Q18.9 22.4 17.8 23.8Q16.7 25.1 14.7 25.7Q12.8 26.3 10.3 26.3ZM28.7 26.3Q26.2 26.3 24.5 25.5Q22.7 24.7 21.8 23Q20.9 21.4 20.9 18.9Q20.9 16.4 21.8 14.7Q22.7 13.1 24.5 12.3Q26.2 11.4 28.7 11.4Q30.3 11.4 31.6 11.8Q33 12.2 34 12.9Q35 13.6 35.5 14.7Q36.1 15.8 36.1 17.3H31.8Q31.8 16.4 31.4 15.8Q31.1 15.2 30.3 14.9Q29.6 14.6 28.7 14.6Q27.5 14.6 26.7 15Q26 15.5 25.6 16.4Q25.2 17.3 25.2 18.5V19.3Q25.2 20.5 25.6 21.4Q26 22.3 26.8 22.8Q27.6 23.2 28.8 23.2Q29.8 23.2 30.5 22.9Q31.2 22.6 31.6 21.9Q32 21.3 32 20.4H36.1Q36.1 21.9 35.5 23Q35 24.1 34 24.9Q33 25.6 31.6 26Q30.3 26.3 28.7 26.3ZM38.6 26V6.5H42.9V13.4H43.1Q43.6 12.8 44.4 12.3Q45.1 11.9 46 11.7Q46.8 11.4 47.8 11.4Q49.4 11.4 50.6 12Q51.7 12.6 52.4 13.8Q53 15 53 16.8V26H48.7V17.4Q48.7 16.7 48.5 16.3Q48.4 15.8 48 15.4Q47.7 15.1 47.2 15Q46.7 14.8 46.1 14.8Q45.2 14.8 44.5 15.2Q43.7 15.6 43.3 16.3Q42.9 17 42.9 18V26ZM56.1 26V11.8H59.5L59.8 14.1H60.1Q60.4 13.3 60.9 12.7Q61.4 12.1 62.1 11.8Q62.8 11.4 63.7 11.4Q64.2 11.4 64.6 11.5Q65.1 11.6 65.3 11.7V15.4H63.8Q62.9 15.4 62.2 15.6Q61.6 15.9 61.1 16.4Q60.7 16.9 60.5 17.6Q60.3 18.3 60.3 19.1V26ZM74.3 26.3Q71.8 26.3 70 25.5Q68.3 24.7 67.3 23Q66.4 21.4 66.4 18.9Q66.4 16.4 67.3 14.7Q68.3 13.1 70 12.3Q71.8 11.4 74.3 11.4Q76.8 11.4 78.6 12.3Q80.4 13.1 81.4 14.7Q82.3 16.4 82.3 18.9Q82.3 21.4 81.4 23Q80.4 24.7 78.6 25.5Q76.8 26.3 74.3 26.3ZM74.3 23.2Q75.6 23.2 76.4 22.7Q77.2 22.3 77.6 21.4Q78 20.5 78 19.3V18.5Q78 17.3 77.6 16.4Q77.2 15.5 76.4 15Q75.6 14.6 74.3 14.6Q73.1 14.6 72.3 15Q71.5 15.5 71.1 16.4Q70.7 17.3 70.7 18.5V19.3Q70.7 20.5 71.1 21.4Q71.5 22.3 72.3 22.7Q73.1 23.2 74.3 23.2ZM68.8 8.3a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM74.9 8.3a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM76.2 8.3a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0zM90.5 26.3Q88.6 26.3 87.1 25.5Q85.7 24.7 85 23.1Q84.2 21.4 84.2 18.9Q84.2 16.3 85 14.7Q85.7 13 87.1 12.2Q88.5 11.4 90.4 11.4Q91.3 11.4 92.1 11.7Q93 11.9 93.7 12.3Q94.3 12.7 94.8 13.4H95V6.5H99.3V26H95.8L95.5 24H95.3Q94.4 25.2 93.2 25.8Q92 26.3 90.5 26.3ZM91.8 23Q92.9 23 93.6 22.5Q94.3 22 94.7 21.2Q95 20.3 95 19.1V18.7Q95 17.8 94.8 17.1Q94.6 16.4 94.2 15.9Q93.8 15.4 93.2 15.1Q92.6 14.8 91.8 14.8Q90.6 14.8 89.9 15.2Q89.2 15.7 88.8 16.5Q88.5 17.4 88.5 18.6V19.2Q88.5 20.4 88.8 21.3Q89.2 22.1 89.9 22.5Q90.6 23 91.8 23ZM102.4 9.8V6.5H106.7V9.8ZM102.4 26V11.8H106.7V26ZM109.8 26V11.8H113.3L113.6 13.9H113.9Q114.5 13.1 115.2 12.5Q116 12 117 11.7Q117.9 11.4 119 11.4Q120.6 11.4 121.8 12Q123 12.6 123.6 13.8Q124.2 15 124.2 16.8V26H119.9V17.4Q119.9 16.7 119.7 16.3Q119.6 15.8 119.2 15.4Q118.9 15.1 118.4 15Q117.9 14.8 117.3 14.8Q116.4 14.8 115.7 15.2Q115 15.6 114.5 16.3Q114.1 17 114.1 18V26ZM129.7 31.3Q128.7 31.3 127.8 30.9Q126.9 30.5 126.4 29.7Q125.9 29 125.9 27.9Q125.9 26.8 126.6 26Q127.3 25.2 128.3 24.8Q127.6 24.4 127.2 23.8Q126.8 23.2 126.8 22.4Q126.8 21.4 127.6 20.6Q128.3 19.9 129.5 19.7Q128.4 19.1 127.8 18.1Q127.2 17.2 127.2 16.1Q127.2 14.5 128.1 13.5Q129 12.4 130.6 11.9Q132.2 11.4 134.4 11.4Q135.2 11.4 136 11.5Q136.7 11.6 137.3 11.8Q138.4 11.1 138.9 10.4Q139.4 9.7 139.4 9.3H143.3Q143.3 10.3 142.9 11Q142.5 11.8 141.7 12.3Q141 12.7 140 13Q140.7 13.5 141.1 14.4Q141.6 15.2 141.6 16.1Q141.6 17.7 140.8 18.7Q140 19.7 138.5 20.3Q137.1 20.8 135.1 20.8H132.5Q131.8 20.8 131.4 21Q131.1 21.3 131.1 21.7Q131.1 22.1 131.4 22.3Q131.7 22.6 132.5 22.6H139Q141 22.6 142.1 23.8Q143.2 24.9 143.2 26.7Q143.2 28.1 142.5 29.1Q141.8 30.1 140.6 30.7Q139.3 31.3 137.8 31.3ZM131.6 28.6H137.4Q137.8 28.6 138.2 28.5Q138.5 28.3 138.7 28Q139 27.6 139 27.2Q139 26.6 138.5 26.2Q138.1 25.8 137.4 25.8H131.6Q131 25.8 130.5 26.2Q130.1 26.6 130.1 27.2Q130.1 27.8 130.5 28.2Q130.9 28.6 131.6 28.6ZM134.4 18.2Q135.8 18.2 136.6 17.7Q137.3 17.2 137.3 16.1Q137.3 15.1 136.6 14.5Q135.8 14 134.4 14Q133 14 132.2 14.5Q131.5 15.1 131.5 16.1Q131.5 16.8 131.8 17.3Q132.1 17.8 132.8 18Q133.5 18.2 134.4 18.2ZM152.2 26.3Q149.7 26.3 147.9 25.5Q146.1 24.7 145.2 23.1Q144.2 21.4 144.2 18.9Q144.2 16.4 145.1 14.7Q146.1 13.1 147.9 12.3Q149.6 11.4 152.1 11.4Q154.6 11.4 156.3 12.2Q158 13 158.9 14.6Q159.7 16.2 159.7 18.7V19.8H148.6Q148.6 21 149 21.8Q149.4 22.6 150.2 23Q151 23.4 152.3 23.4Q152.9 23.4 153.5 23.2Q154.1 23 154.5 22.7Q155 22.4 155.2 22Q155.5 21.5 155.5 21H159.7Q159.7 22.2 159.2 23.2Q158.7 24.2 157.7 24.9Q156.7 25.6 155.3 26Q153.9 26.3 152.2 26.3ZM148.6 17.3H155.3Q155.3 16.6 155.1 16Q154.9 15.5 154.5 15.1Q154 14.8 153.5 14.6Q152.9 14.4 152.2 14.4Q151.1 14.4 150.3 14.8Q149.6 15.1 149.2 15.7Q148.7 16.4 148.6 17.3ZM162.2 26V11.8H165.7L166 14.1H166.2Q166.6 13.3 167.1 12.7Q167.6 12.1 168.3 11.8Q169 11.4 169.9 11.4Q170.4 11.4 170.8 11.5Q171.3 11.6 171.5 11.7V15.4H170Q169.1 15.4 168.4 15.6Q167.8 15.9 167.3 16.4Q166.9 16.9 166.7 17.6Q166.5 18.3 166.5 19.1V26ZM179.7 26.3Q178.2 26.3 176.9 26Q175.6 25.7 174.6 25.2Q173.6 24.6 173 23.8Q172.5 23 172.5 21.9Q172.5 21.8 172.5 21.7Q172.5 21.6 172.5 21.5H176.7Q176.7 21.5 176.7 21.6Q176.7 21.7 176.7 21.7Q176.7 22.3 177.1 22.7Q177.5 23.1 178.2 23.3Q178.9 23.5 179.7 23.5Q180.4 23.5 181.1 23.4Q181.8 23.3 182.2 23Q182.7 22.7 182.7 22.1Q182.7 21.5 182.1 21.2Q181.5 20.9 180.6 20.7Q179.6 20.5 178.4 20.3Q177.4 20.1 176.4 19.8Q175.4 19.5 174.6 19Q173.8 18.6 173.3 17.8Q172.9 17.1 172.9 15.9Q172.9 14.7 173.4 13.9Q173.9 13 174.9 12.5Q175.8 12 177.1 11.7Q178.4 11.5 179.9 11.5Q181.2 11.5 182.4 11.7Q183.6 12 184.5 12.5Q185.4 13 186 13.7Q186.5 14.5 186.5 15.5Q186.5 15.6 186.5 15.7Q186.5 15.9 186.5 15.9H182.3V15.8Q182.3 15.3 182 15Q181.6 14.6 181.1 14.5Q180.5 14.3 179.7 14.3Q179.3 14.3 178.9 14.4Q178.4 14.4 178 14.5Q177.6 14.7 177.3 14.9Q177.1 15.1 177.1 15.5Q177.1 16 177.5 16.2Q178 16.5 178.8 16.6Q179.5 16.8 180.5 17Q181.6 17.2 182.7 17.4Q183.8 17.7 184.8 18.1Q185.7 18.6 186.3 19.4Q186.9 20.2 186.9 21.6Q186.9 22.9 186.4 23.8Q185.8 24.7 184.8 25.3Q183.9 25.8 182.5 26.1Q181.2 26.3 179.7 26.3ZM208.9 29.5 205.7 26.3Q205.5 26.3 205.3 26.3Q205.1 26.3 205 26.3Q201.8 26.3 199.6 25.2Q197.3 24.1 196.1 22Q194.9 19.8 194.9 16.7Q194.9 13.5 196.1 11.4Q197.4 9.3 199.7 8.2Q202 7.1 205.3 7.1Q208.5 7.1 210.8 8.2Q213.2 9.3 214.4 11.4Q215.7 13.5 215.7 16.7Q215.7 20 214.3 22.2Q212.9 24.4 210.4 25.4L214.8 29.5ZM205.3 22.7Q206.6 22.7 207.6 22.3Q208.7 21.9 209.4 21.2Q210.1 20.5 210.5 19.5Q210.9 18.5 210.9 17.2V16.3Q210.9 15 210.5 13.9Q210.1 12.9 209.4 12.2Q208.7 11.5 207.6 11.1Q206.6 10.8 205.3 10.8Q203.9 10.8 202.9 11.1Q201.8 11.5 201.1 12.2Q200.4 12.9 200 13.9Q199.6 15 199.6 16.3V17.2Q199.6 18.5 200 19.5Q200.4 20.5 201.1 21.2Q201.8 21.9 202.9 22.3Q203.9 22.7 205.3 22.7ZM223.5 26.3Q221 26.3 219.7 25Q218.3 23.7 218.3 21V11.8H222.6V20.3Q222.6 21 222.8 21.5Q222.9 22 223.3 22.3Q223.6 22.6 224.1 22.8Q224.6 22.9 225.2 22.9Q226.1 22.9 226.8 22.5Q227.5 22.1 228 21.4Q228.4 20.7 228.4 19.8V11.8H232.7V26H229.2L228.9 23.9H228.7Q228.1 24.7 227.3 25.2Q226.5 25.8 225.5 26Q224.6 26.3 223.5 26.3ZM240.2 26.3Q239.3 26.3 238.3 26.1Q237.4 26 236.7 25.5Q235.9 25.1 235.5 24.3Q235 23.5 235 22.3Q235 20.7 235.8 19.7Q236.5 18.7 237.9 18.2Q239.3 17.7 241.2 17.5Q243.1 17.3 245.4 17.3V16.5Q245.4 15.8 245.1 15.4Q244.8 14.9 244.2 14.7Q243.6 14.4 242.6 14.4Q241.8 14.4 241.1 14.6Q240.5 14.8 240.2 15.1Q239.8 15.4 239.8 15.8V16.1H235.6Q235.6 16 235.6 15.9Q235.6 15.8 235.6 15.6Q235.6 14.4 236.4 13.4Q237.3 12.5 238.9 12Q240.5 11.4 242.7 11.4Q244.9 11.4 246.4 11.9Q248 12.4 248.8 13.4Q249.6 14.5 249.6 16.1V22.2Q249.6 22.7 249.9 22.9Q250.1 23.2 250.5 23.2H251.6V25.8Q251.3 26 250.6 26.1Q250 26.3 249.1 26.3Q248.1 26.3 247.4 26.1Q246.7 25.8 246.3 25.4Q245.9 24.9 245.8 24.4H245.6Q245 24.9 244.2 25.4Q243.4 25.8 242.4 26.1Q241.4 26.3 240.2 26.3ZM241.6 23.3Q242.3 23.3 243 23.1Q243.6 23 244.2 22.6Q244.7 22.3 245 21.7Q245.4 21.2 245.4 20.6V19.7Q243.4 19.7 242.1 20Q240.7 20.2 240 20.6Q239.3 21.1 239.3 21.9Q239.3 22.4 239.6 22.7Q239.9 23 240.4 23.2Q241 23.3 241.6 23.3ZM253.1 26V11.8H256.6L256.9 13.9H257.1Q257.7 13.1 258.5 12.5Q259.3 12 260.3 11.7Q261.2 11.4 262.3 11.4Q263.9 11.4 265.1 12Q266.2 12.6 266.9 13.8Q267.5 15 267.5 16.8V26H263.2V17.4Q263.2 16.7 263 16.3Q262.9 15.8 262.5 15.4Q262.2 15.1 261.7 15Q261.2 14.8 260.6 14.8Q259.7 14.8 259 15.2Q258.2 15.6 257.8 16.3Q257.4 17 257.4 18V26ZM275.9 26.3Q274.4 26.3 273.4 25.9Q272.4 25.4 272 24.6Q271.5 23.7 271.5 22.4V14.9H269.4V11.8H271.6L272.5 7.6H275.7V11.8H278.8V14.9H275.7V21.6Q275.7 22.4 276.1 22.8Q276.4 23.2 277.3 23.2H278.8V25.9Q278.5 26 277.9 26.1Q277.4 26.2 276.8 26.3Q276.3 26.3 275.9 26.3Z"/></svg></a>
       <nav aria-label="Sections">
+        <a href="#decision">Criteria</a>
         <a href="#results">Results</a>
         <a href="#assessment">Assessment</a>
-        <a href="#physics">Null models</a>
         <a href="#protocol">Protocol</a>
         <a href="#limitations">Limitations</a>
+        <a href="#physics">Null models</a>
         <a href="#system">System</a>
         <a href="https://github.com/sebastianspicker/schrodingers-quant">Source</a>
       </nav>
     </div>
   </header>
 
-  <main class="wrap">
-    <section class="head" aria-labelledby="page-title">
-      <p class="kicker">Backtest record · experiment H1 · predeclared <time datetime="2026-09-24">2026-09-24</time></p>
-      <h1 id="page-title">H1: 20/10-day channel breakout, BTC/EUR 4h, long only</h1>
-      <p class="lede">
-        A Turtle-style channel breakout run in <a href="https://www.freqtrade.io/">Freqtrade</a>, tested
-        on train, validation and one held-out period against buy-and-hold. All results are historical
-        simulations. No paper-trading or live results exist yet.
-      </p>
+  <main>
+    <section class="head wrap" aria-labelledby="page-title">
+      <p class="kicker">Decision record · experiment H1 · predeclared <time datetime="2026-09-24">2026-09-24</time></p>
+      <h1 id="page-title"><span class="verdict">GO, marginal: paper trading only.</span> <span class="doubt">The record does not show an edge.</span></h1>
+      <ul class="states" aria-label="State of the decision">
+        <li><i class="st on" aria-hidden="true"></i>Criteria <b>passed, 4 of 4</b></li>
+        <li><i class="st" aria-hidden="true"></i>Edge <b>not shown</b></li>
+        <li><span class="st-pair" aria-hidden="true"><i class="st on"></i><i class="st on"></i></span>Held-out <b>evaluated twice</b></li>
+        <li><i class="st" aria-hidden="true"></i>Bot <b>dry-run, stopped</b></li>
+      </ul>
 
-      <dl class="spec">
-        <div><dt>Entry</dt><dd>4h close &gt; highest high of prior 120 bars (20 d)</dd></div>
-        <div><dt>Exit</dt><dd>4h close &lt; lowest low of prior 60 bars (10 d); −20 % stop</dd></div>
-        <div><dt>Fills</dt><dd>next bar open, closed bars only</dd></div>
-        <div><dt>Sizing</dt><dd>one position, fixed €1,000 notional, no leverage</dd></div>
-        <div><dt>Costs</dt><dd>0.5 % per side (0.40 % taker + 0.10 % slippage); stress 1.0 %</dd></div>
-        <div><dt>Data</dt><dd>Binance BTC/EUR OHLCV as a Kraken proxy</dd></div>
-        <div><dt>Periods</dt><dd>train 2020–22 · validation 2023-01 → 2024-06 · held-out 2024-07 → 2026-09-20</dd></div>
-        <div><dt>Parameters</dt><dd>20/10 from the literature, not fitted</dd></div>
-      </dl>
+      <div class="triptych">
+        <div class="q q-tested">
+          <h2 class="q-title">What was tested</h2>
+          <p class="rule-name">H1: 20/10-day channel breakout, BTC/EUR 4h, long only</p>
+          <dl class="mini">
+            <div><dt>Entry</dt><dd>4h close &gt; highest high of prior 120 bars (20&nbsp;d)</dd></div>
+            <div><dt>Exit</dt><dd>4h close &lt; lowest low of prior 60 bars (10&nbsp;d); −20 % stop</dd></div>
+            <div><dt>Held-out</dt><dd><time datetime="2024-07-01">2024-07-01</time> to <time datetime="2026-09-20">2026-09-20</time></dd></div>
+          </dl>
+          <p class="small">All results are historical simulations. No paper-trading or live results exist yet. <a href="#protocol">Full specification</a></p>
+        </div>
 
-      <h2 class="h-summary">Summary</h2>
-      <ul class="summary">
-        <li>
-          <b>Held-out, base costs:</b> net <span class="n" data-check="heldout-base:net_return_pct">+39.8 %</span> vs <span class="n" data-check="heldout-base:buy_hold_net_return_pct">+17.6 %</span> for buy-and-hold;
-          max drawdown <span class="n" data-check="heldout-base:mtm_max_drawdown_pct">30.4 %</span> vs <span class="n" data-check="heldout-base:buy_hold_max_drawdown_pct">52.2 %</span>; in the market
-          <span class="n">38.5 %</span> of the time, so part of the smaller drawdown is simply lower exposure.
-        </li>
-        <li>
-          <b>The sample is small.</b> <span data-check="heldout-base:trades">14</span> trades, <span data-check="heldout-base:winners">5</span> winners; mean trade <span class="n" data-check="heldout-base:trade_mean">+2.8 %</span>
-          (s.d. <span class="n" data-check="heldout-base:trade_sd">14.5 %</span>), <span class="n">t ≈ <span data-check="heldout-base:trade_t">0.73</span></span>. The mean is not distinguishable from zero.
-        </li>
-        <li>
-          <b>Returns are concentrated.</b> The two largest trades add <span class="n" data-check="heldout-base:top2">+65.5 pp</span>; the other
-          twelve sum to <span class="n" data-check="heldout-base:rest">−25.8 pp</span>.
-        </li>
-        <li>
-          <b>It lags in strong trends.</b> Validation: <span class="n" data-check="validation-base:net_return_pct">+67.2 %</span> vs <span class="n" data-check="validation-base:buy_hold_net_return_pct">+265.2 %</span>
-          for buy-and-hold, at a similar drawdown (<span class="n" data-check="validation-base:mtm_max_drawdown_pct">20.6 %</span> vs <span class="n" data-check="validation-base:buy_hold_max_drawdown_pct">20.5 %</span>).
-        </li>
-        <li>
-          <b>Uncertainty:</b> the 95 % bootstrap interval for the mean trade runs from about −3 % to +11 %, and random timing at the same exposure did at least as well in about 15 % of trials (<a href="#assessment">Assessment</a>). The record does not show an edge, and its drawdown advantage over buy-and-hold is mostly lower exposure: constant 38.5 % exposure drew down less than H1.
-        </li>
-        <li>
-          <b>Gate:</b> the four predeclared criteria pass, the drawdown criterion by <span class="n" data-check="heldout-base:k2_margin">0.94 pp</span>, on
+        <div class="q q-out">
+          <h2 class="q-title">What came out</h2>
+          <table class="out">
+            <caption>Held-out, 0.5 % per side</caption>
+            <thead><tr><th scope="col"><span class="visually-hidden">Measure</span></th><th scope="col" class="h1c">H1</th><th scope="col">Buy &amp; hold</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Net return</th><td><span data-check="heldout-base:net_return_pct">+39.8 %</span></td><td><span data-check="heldout-base:buy_hold_net_return_pct">+17.6 %</span></td></tr>
+              <tr><th scope="row">Max drawdown</th><td><span data-check="heldout-base:mtm_max_drawdown_pct">30.4 %</span></td><td><span data-check="heldout-base:buy_hold_max_drawdown_pct">52.2 %</span></td></tr>
+              <tr><th scope="row">In position</th><td>38.5 %</td><td>100 %</td></tr>
+            </tbody>
+          </table>
+          <p class="small facts"><span data-check="heldout-base:trades">14</span> trades, <span data-check="heldout-base:winners">5</span> winners. The smaller drawdown is mostly lower exposure.</p>
+          <p class="small">The pass only permits forward paper trading and a €10 execution test.</p>
+        </div>
+
+        <div class="q q-sure">
+          <h2 class="q-title">How sure are we</h2>
+          <figure class="iv">
+            <figcaption><b>Mean trade, 14 trades</b> <span>nominal 95 % confidence interval, bootstrap</span></figcaption>
+            <div class="iv-plot" aria-hidden="true">
+              <i class="iv-zero" style="--x:30"></i>
+              <i class="iv-ci" style="--a:13.85;--b:85.5"></i>
+              <i class="iv-pt" style="--x:44.18"></i>
+              <span class="lb lb-top" style="--x:44.18">+2.8 %</span>
+              <span class="lb lb-end" style="--x:13.85">−3.2 %</span>
+              <span class="lb lb-end" style="--x:85.5">+11.1 %</span>
+              <span class="lb lb-zero" style="--x:30">zero</span>
+            </div>
+            <p class="iv-text"><strong>Zero lies inside.</strong> Mean +2.8 %, interval −3.2 % to +11.1 %. With 14 skewed trades the real coverage is nearer 83 to 89 %, mainly because the upper end is too low.</p>
+          </figure>
+          <figure class="iv">
+            <figcaption><b>Net return against random timing</b> <span>5–95 % simulation range at equal exposure, not a confidence interval</span></figcaption>
+            <div class="iv-plot iv-two" aria-hidden="true">
+              <i class="iv-zero" style="--x:46.67"></i>
+              <i class="iv-sim" style="--a:10.6;--b:87.33"></i>
+              <i class="iv-med" style="--x:47.89"></i>
+              <i class="iv-h1" style="--x:73.2"></i>
+              <i class="iv-ce" style="--x:55.23"></i>
+              <span class="lb lb-top" style="--x:73.2">H1 +39.8 %</span>
+              <span class="lb lb-end" style="--x:10.6">−54.1 %</span>
+              <span class="lb lb-end" style="--x:87.33">+61.0 %</span>
+              <span class="lb lb-sub right" style="--x:47.67">□ constant exposure +12.8 %</span>
+              <span class="lb lb-zero" style="--x:46.67">zero</span>
+            </div>
+            <p class="iv-text"><strong>Random timing did at least as well in about 15 % of trials.</strong> Median +1.8 %, range −54.1 % to +61.0 %.</p>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="decision" class="band" aria-labelledby="decision-title">
+      <div class="wrap">
+        <h2 id="decision-title">Decision rule: all four must pass</h2>
+        <p class="intro">The four predeclared criteria pass, the drawdown criterion by <span data-check="heldout-base:k2_margin">0.94 pp</span>, on
           the second held-out run (the first run broke the sizing rule and failed). The pass only permits forward
-          paper trading and a €10 execution test.
+          paper trading and a €10 execution test. Filled: passed. Open: failed.</p>
+        <ul class="crits">
+          <li class="crit">
+            <h3><i class="st on" aria-hidden="true"></i>K1 <span>pass</span></h3>
+            <p class="what">Held-out net return, 0.5 %/side</p>
+            <dl><div><dt>Threshold</dt><dd>&gt; 0</dd></div><div><dt>Result</dt><dd><span data-check="heldout-base:net_return_pct">+39.81 %</span></dd></div><div><dt>Margin</dt><dd><span data-check="heldout-base:net_return_pct">39.81 pp</span></dd></div></dl>
+            <div class="gauge" aria-hidden="true"><i class="ok" style="--a:10;--b:100"></i><i class="lim" style="--x:10"></i><i class="dot on r2" style="--x:89.6"></i><i class="dot on r1" style="--x:74.5"></i></div>
+            <p class="runs"><span><i class="st on" aria-hidden="true"></i>Second run +39.81 %, pass</span><span><i class="st on" aria-hidden="true"></i>First run +32.25 %, pass</span></p>
+          </li>
+          <li class="crit binding">
+            <h3><i class="st on" aria-hidden="true"></i>K2 <span>pass, binding</span></h3>
+            <p class="what">Held-out max DD ≤ 0.6 × buy-and-hold max DD (<span data-check="heldout-base:buy_hold_max_drawdown_pct">52.18 %</span>)</p>
+            <dl><div><dt>Threshold</dt><dd><span data-check="heldout-base:k2_limit">≤ 31.31 %</span></dd></div><div><dt>Result</dt><dd><span data-check="heldout-base:mtm_max_drawdown_pct">30.37 %</span></dd></div><div><dt>Margin</dt><dd><span data-check="heldout-base:k2_margin">0.94 pp</span></dd></div></dl>
+            <div class="gauge" aria-hidden="true"><i class="ok" style="--a:0;--b:78.3"></i><i class="lim" style="--x:78.3"></i><i class="dot on r2" style="--x:75.9"></i><i class="dot r1" style="--x:87.8"></i></div>
+            <p class="runs"><span><i class="st on" aria-hidden="true"></i>Second run 30.37 %, pass</span><span><i class="st" aria-hidden="true"></i>First run 35.11 %, <b>fail</b> by 3.80 pp</span></p>
+          </li>
+          <li class="crit">
+            <h3><i class="st on" aria-hidden="true"></i>K3 <span>pass</span></h3>
+            <p class="what">Held-out net return, 1.0 %/side</p>
+            <dl><div><dt>Threshold</dt><dd>&gt; 0</dd></div><div><dt>Result</dt><dd><span data-check="heldout-stress:net_return_pct">+25.55 %</span></dd></div><div><dt>Margin</dt><dd><span data-check="heldout-stress:net_return_pct">25.55 pp</span></dd></div></dl>
+            <div class="gauge" aria-hidden="true"><i class="ok" style="--a:10;--b:100"></i><i class="lim" style="--x:10"></i><i class="dot on r2" style="--x:61.1"></i><i class="dot on r1" style="--x:40.2"></i></div>
+            <p class="runs"><span><i class="st on" aria-hidden="true"></i>Second run +25.55 %, pass</span><span><i class="st on" aria-hidden="true"></i>First run +15.10 %, pass</span></p>
+          </li>
+          <li class="crit">
+            <h3><i class="st on" aria-hidden="true"></i>K4 <span>pass</span></h3>
+            <p class="what">Validation net return, 0.5 %/side</p>
+            <dl><div><dt>Threshold</dt><dd>&gt; 0</dd></div><div><dt>Result</dt><dd><span data-check="validation-base:net_return_pct">+67.20 %</span></dd></div><div><dt>Margin</dt><dd><span data-check="validation-base:net_return_pct">67.20 pp</span></dd></div></dl>
+            <div class="gauge" aria-hidden="true"><i class="ok" style="--a:11.1;--b:100"></i><i class="lim" style="--x:11.1"></i><i class="dot on r2" style="--x:85.8"></i><i class="dot on r1" style="--x:82.9"></i></div>
+            <p class="runs"><span><i class="st on" aria-hidden="true"></i>Second run +67.20 %, pass</span><span><i class="st on" aria-hidden="true"></i>First run +64.57 %, pass</span></p>
+          </li>
+        </ul>
+        <p class="note">K1, K3 and K4 only require a positive return; they do not test against the benchmark or against zero with
+          any significance level. K2 is the binding criterion. Each scale shows the threshold as a line and the passing side shaded, with the second run above and the superseded <a href="#deviation">first run</a> below. First-run returns are Freqtrade's closed-trade returns; marked to market, K1 was +32.22 %.</p>
+      </div>
+    </section>
+
+    <section id="doubts" class="wrap" aria-labelledby="doubts-title">
+      <h2 id="doubts-title">Reasons for doubt</h2>
+      <ul class="findings">
+        <li>
+          <b>Uncertainty.</b> The 95 % bootstrap interval for the mean trade runs from about −3 % to +11 %, and random timing at the same exposure did at least as well in about 15 % of trials (<a href="#assessment">Assessment</a>). The record does not show an edge, and its drawdown advantage over buy-and-hold is mostly lower exposure: constant 38.5 % exposure drew down less than H1.
+        </li>
+        <li>
+          <b>The sample is small.</b> 14 held-out trades; mean trade <span class="n" data-check="heldout-base:trade_mean">+2.8 %</span>
+          (s.d. <span class="n" data-check="heldout-base:trade_sd">14.5 %</span>), <span class="n">t ≈ <span data-check="heldout-base:trade_t">0.73</span></span>. The mean is not distinguishable from zero.
+        </li>
+        <li>
+          <b>Returns are concentrated.</b> The two largest trades add <span class="n" data-check="heldout-base:top2">+65.5 pp</span>; the other
+          twelve sum to <span class="n" data-check="heldout-base:rest">−25.8 pp</span>. One of the two (+19.1 %) was still open when the period ended.
+        </li>
+        <li>
+          <b>It lags in strong trends.</b> Validation: <span class="n" data-check="validation-base:net_return_pct">+67.2 %</span> vs <span class="n" data-check="validation-base:buy_hold_net_return_pct">+265.2 %</span>
+          for buy-and-hold, at a similar drawdown (<span class="n" data-check="validation-base:mtm_max_drawdown_pct">20.6 %</span> vs <span class="n" data-check="validation-base:buy_hold_max_drawdown_pct">20.5 %</span>).
         </li>
       </ul>
       <p class="note">
         Mean, s.d. and t are computed from the per-trade returns in the recorded trade list. The concentration figures add
-        those returns; on the fixed stake they sum to <span data-check="heldout-base:trade_sum">+39.6 pp</span>, against the recorded net return of <span data-check="heldout-base:net_return_pct">+39.8 %</span>.
+        those returns; on the fixed stake they sum to <span data-check="heldout-base:trade_sum">+39.6 pp</span>, against the recorded net return of <span data-check="heldout-base:net_return_pct">+39.8 %</span>.
       </p>
     </section>
 
-    <section id="results" aria-labelledby="results-title">
+    <div class="runscope" id="runs">
+    <div class="runbar needs-js">
+      <div class="wrap controls" role="group" aria-label="Choose a run">
+        <fieldset class="choice" data-key="period">
+          <legend>Period</legend>
+          <div role="radiogroup" aria-label="Period">
+            <button type="button" role="radio" data-value="train">Train <span>2020–22</span></button>
+            <button type="button" role="radio" data-value="validation">Validation <span>2023–24</span></button>
+            <button type="button" role="radio" data-value="heldout">Held-out <span>2024–26</span></button>
+          </div>
+        </fieldset>
+        <fieldset class="choice" data-key="cost">
+          <legend>H1 costs per side</legend>
+          <div role="radiogroup" aria-label="H1 costs per side">
+            <button type="button" role="radio" data-value="base">0.5 %</button>
+            <button type="button" role="radio" data-value="stress">1.0 %</button>
+          </div>
+        </fieldset>
+        <p class="visually-hidden" id="announce" role="status"></p>
+      </div>
+    </div>
+
+    <section id="results" class="wrap" aria-labelledby="results-title">
       <h2 id="results-title">Results by period</h2>
-      <p class="no-js">
+      <p class="no-js box">
         The charts and statistics need JavaScript. Every run is tabulated in the
         <a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/research/experiments/H1/record.md">experiment record</a>.
       </p>
       <div class="needs-js">
-        <div class="controls" role="group" aria-label="Choose a run">
-          <fieldset class="choice" data-key="period">
-            <legend>Period</legend>
-            <div role="radiogroup" aria-label="Period">
-              <button type="button" role="radio" data-value="train">Train <span>2020–22</span></button>
-              <button type="button" role="radio" data-value="validation">Validation <span>2023–24</span></button>
-              <button type="button" role="radio" data-value="heldout">Held-out <span>2024–26</span></button>
-            </div>
-          </fieldset>
-          <fieldset class="choice" data-key="cost">
-            <legend>H1 costs per side</legend>
-            <div role="radiogroup" aria-label="H1 costs per side">
-              <button type="button" role="radio" data-value="base">0.5 %</button>
-              <button type="button" role="radio" data-value="stress">1.0 %</button>
-            </div>
-          </fieldset>
-        </div>
+        <figure class="plot">
+          <figcaption>
+            <span class="plot-title">Equity, €1,000 fixed stake</span>
+            <span class="plot-sub" id="equity-sub"></span>
+          </figcaption>
+          <ul class="legend" aria-label="Legend">
+            <li><i class="key k-h1" aria-hidden="true"></i>H1</li>
+            <li><i class="key k-hold" aria-hidden="true"></i>Buy &amp; hold</li>
+            <li><i class="key k-in" aria-hidden="true"></i>H1 in position</li>
+            <li><i class="key k-flat" aria-hidden="true"></i>flat (in cash)</li>
+          </ul>
+          <div class="chart" id="equity-chart"><p class="chart-state">Loading…</p></div>
+        </figure>
 
-        <div class="stats" id="stats" aria-live="polite">
+        <figure class="plot">
+          <figcaption>
+            <span class="plot-title">Drawdown from running peak</span>
+            <span class="plot-sub" id="drawdown-sub"></span>
+          </figcaption>
+          <div class="chart chart-short" id="drawdown-chart"><p class="chart-state">Loading…</p></div>
+        </figure>
+        <p class="note">The recorded benchmark ends at a different 4h close than H1 (train and validation about a day earlier, held-out one candle later). The curve, the calendar years and the risk ratios use H1's closes.</p>
+
+        <div class="stats" id="stats">
           <table class="stat-table">
-            <caption>Return and risk <span id="stats-range"></span></caption>
-            <thead><tr><th scope="col"></th><th scope="col" class="num h1">H1</th><th scope="col" class="num hold">Buy &amp; hold</th></tr></thead>
+            <caption>Return and risk <span class="cap-sub"><span data-run></span>, <span id="stats-range"></span></span></caption>
+            <thead><tr><th scope="col"><span class="visually-hidden">Measure</span></th><th scope="col" class="num h1c">H1</th><th scope="col" class="num">Buy &amp; hold</th></tr></thead>
             <tbody>
               <tr><th scope="row">Net return</th><td class="num" data-f="ret">—</td><td class="num" data-f="b-ret">—</td></tr>
               <tr><th scope="row">CAGR</th><td class="num" data-f="cagr">—</td><td class="num" data-f="b-cagr">—</td></tr>
@@ -125,8 +247,8 @@
             </tbody>
           </table>
           <table class="stat-table">
-            <caption>H1 trades</caption>
-            <thead><tr><th scope="col"></th><th scope="col" class="num h1">H1</th></tr></thead>
+            <caption>H1 trades <span class="cap-sub" data-run></span></caption>
+            <thead><tr><th scope="col"><span class="visually-hidden">Measure</span></th><th scope="col" class="num h1c">H1</th></tr></thead>
             <tbody>
               <tr><th scope="row">Trades, winners</th><td class="num" data-f="n">—</td></tr>
               <tr><th scope="row">Mean trade (s.d.)</th><td class="num" data-f="mean">—</td></tr>
@@ -137,34 +259,13 @@
               <tr><th scope="row">Median holding time</th><td class="num" data-f="hold">—</td></tr>
             </tbody>
           </table>
-          <p class="note stats-note" data-f="status">Loading the recorded runs…</p>
-          <p class="note">
+          <p class="note span-all"><strong data-f="status">Loading the recorded runs…</strong></p>
+          <p class="note span-all">
             Net return, CAGR and max drawdown are recorded values. The other rows are computed in the browser from the
             daily series (last 4h close per UTC day, 365-day annualisation) and the trade list. They are descriptive
             and were not part of the decision rule.
           </p>
         </div>
-
-        <figure class="plot">
-          <figcaption>
-            <span class="plot-title">Equity, €1,000 fixed stake</span>
-            <span class="plot-sub" id="equity-sub"></span>
-          </figcaption>
-          <ul class="legend" aria-label="Legend">
-            <li><svg class="key" width="20" height="8" aria-hidden="true"><line x1="0" y1="4" x2="20" y2="4" class="k-h1"/></svg>H1</li>
-            <li><svg class="key" width="20" height="8" aria-hidden="true"><line x1="0" y1="4" x2="20" y2="4" class="k-hold"/></svg>Buy &amp; hold</li>
-            <li><svg class="key" width="20" height="8" aria-hidden="true"><rect x="0" y="2" width="20" height="4" class="k-exposure"/></svg>H1 in position</li>
-          </ul>
-          <div class="chart" id="equity-chart"><p class="chart-state">Loading…</p></div>
-        </figure>
-
-        <figure class="plot">
-          <figcaption>
-            <span class="plot-title">Drawdown from running peak</span>
-            <span class="plot-sub" id="drawdown-sub"></span>
-          </figcaption>
-          <div class="chart chart-short" id="drawdown-chart"><p class="chart-state">Loading…</p></div>
-        </figure>
 
         <div class="trades">
           <h3 id="trades-title">Trades</h3>
@@ -174,234 +275,353 @@
                 <tr>
                   <th scope="col" class="num">#</th>
                   <th scope="col">Entry (UTC)</th>
-                  <th scope="col">Exit (UTC)</th>
+                  <th scope="col" class="c-exit">Exit (UTC)</th>
                   <th scope="col" class="num">Held</th>
                   <th scope="col" class="num">Return</th>
                   <th scope="col" class="bar-col"><span class="visually-hidden">Return, drawn to scale</span></th>
-                  <th scope="col">Exit reason</th>
+                  <th scope="col" class="c-why">Exit reason</th>
                 </tr>
               </thead>
               <tbody id="trades-body"></tbody>
             </table>
           </div>
+          <p class="note bar-note">Filled bar: a gain. Open bar: a loss.</p>
+          <p class="note" id="force-note" hidden>† Still open when the period ended; closed there, not by H1's rule.</p>
         </div>
       </div>
     </section>
 
-    <section id="assessment" aria-labelledby="assessment-title">
+    <section id="assessment" class="wrap" aria-labelledby="assessment-title">
       <h2 id="assessment-title">Statistical assessment</h2>
-      <p>
+      <p class="intro">
         These figures are computed from the recorded daily equity curves and the trade list by
         <a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/src/sq/research/statistics.py"><code>sq.research.statistics</code></a>
         with a fixed seed, and are part of the record. They were not part of the predeclared decision rule.
-        They follow the run chosen under Results.
+        They follow the chosen run.
       </p>
-      <p class="no-js">
+      <p class="no-js box">
         The tables need JavaScript. The figures are in
         <a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/research/experiments/H1/statistics.json">statistics.json</a>.
       </p>
       <div class="needs-js" id="assessment-body">
-        <p class="note" id="assessment-status">Loading the statistical assessment…</p>
-        <div class="stats" id="assessment-tables" hidden>
-          <table class="stat-table">
-            <caption>Uncertainty</caption>
-            <tbody>
-              <tr><th scope="row">Mean trade, 95 % bootstrap interval</th><td class="num" data-s="mean-ci">—</td></tr>
-              <tr><th scope="row">Share of resamples with mean ≤ 0</th><td class="num" data-s="p-mean">—</td></tr>
-              <tr><th scope="row">Sum of trade returns, 95 % interval</th><td class="num" data-s="sum-ci">—</td></tr>
-              <tr><th scope="row">Sharpe ratio, 95 % block-bootstrap interval</th><td class="num" data-s="sharpe-ci">—</td></tr>
-              <tr><th scope="row">Trades needed for t = 2</th><td class="num" data-s="power">—</td></tr>
-            </tbody>
-          </table>
-          <table class="stat-table">
-            <caption>Calendar years</caption>
-            <thead>
-              <tr><th scope="col">Year</th><th scope="col" class="num h1">H1</th><th scope="col" class="num">Buy &amp; hold</th></tr>
-            </thead>
-            <tbody id="yearly-body"></tbody>
-          </table>
-          <div class="wide">
-            <div class="table-scroll" tabindex="0" role="region" aria-labelledby="bench-caption">
-              <table class="stat-table">
-                <caption id="bench-caption">Benchmarks at equal exposure</caption>
-                <thead>
-                  <tr>
-                    <th scope="col"><span class="visually-hidden">Measure</span></th>
-                    <th scope="col" class="num h1">H1</th>
-                    <th scope="col" class="num">Random timing <span class="range">(median, 5–95 %)</span></th>
-                    <th scope="col" class="num">Constant exposure</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr><th scope="row">Net return</th><td class="num" data-s="ret-h1">—</td><td class="num" data-s="ret-rt">—</td><td class="num" data-s="ret-ce">—</td></tr>
-                  <tr><th scope="row">Max drawdown</th><td class="num" data-s="dd-h1">—</td><td class="num" data-s="dd-rt">—</td><td class="num" data-s="dd-ce">—</td></tr>
-                </tbody>
-              </table>
-            </div>
+        <p class="note box" id="assessment-status">Loading the statistical assessment…</p>
+        <div id="assessment-tables" hidden>
+          <p class="run-shown">Run shown: <b data-run></b></p>
+          <div id="run-intervals" class="run-intervals"></div>
+          <p class="verdict-line" data-s="verdict"></p>
+          <div class="stats">
+            <table class="stat-table">
+              <caption>Uncertainty</caption>
+              <tbody>
+                <tr><th scope="row">Mean trade, 95 % bootstrap interval</th><td class="num" data-s="mean-ci">—</td></tr>
+                <tr><th scope="row">Share of resamples with mean ≤ 0</th><td class="num" data-s="p-mean">—</td></tr>
+                <tr><th scope="row">Sum of trade returns, 95 % interval</th><td class="num" data-s="sum-ci">—</td></tr>
+                <tr><th scope="row">Sharpe ratio, 95 % block-bootstrap interval</th><td class="num" data-s="sharpe-ci">—</td></tr>
+                <tr><th scope="row">Trades needed for an expected t of 2</th><td class="num" data-s="power">—</td></tr>
+              </tbody>
+            </table>
+            <table class="stat-table">
+              <caption>Calendar years</caption>
+              <thead>
+                <tr><th scope="col">Year</th><th scope="col" class="num h1c">H1</th><th scope="col" class="num">Buy &amp; hold</th></tr>
+              </thead>
+              <tbody id="yearly-body"></tbody>
+            </table>
+          </div>
+          <p class="note">Trades needed: at that size the test would still miss a true effect of this size about half the time.</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-labelledby="bench-caption">
+            <table class="stat-table bench">
+              <caption id="bench-caption">Benchmarks at equal exposure <span class="cap-sub" data-run></span></caption>
+              <thead>
+                <tr>
+                  <th scope="col"><span class="visually-hidden">Measure</span></th>
+                  <th scope="col" class="num h1c">H1</th>
+                  <th scope="col" class="num">Random timing <span class="range">(median, 5–95 %)</span></th>
+                  <th scope="col" class="num">Constant exposure</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Net return</th><td class="num" data-s="ret-h1">—</td><td class="num" data-s="ret-rt">—</td><td class="num" data-s="ret-ce">—</td></tr>
+                <tr><th scope="row">Max drawdown (daily marks)</th><td class="num" data-s="dd-h1">—</td><td class="num" data-s="dd-rt">—</td><td class="num" data-s="dd-ce">—</td></tr>
+              </tbody>
+            </table>
           </div>
           <p class="note" data-s="bench-note"></p>
-          <p class="note stats-note" data-s="verdict"></p>
         </div>
       </div>
     </section>
+    </div>
 
-    <section id="physics" aria-labelledby="physics-title">
+    <section id="protocol" class="wrap" aria-labelledby="protocol-title">
+      <h2 id="protocol-title">Protocol</h2>
+      <p class="intro">
+        Rules, periods, costs and pass criteria were fixed in
+        <a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/research/hypotheses/H1.md">research/hypotheses/H1.md</a>
+        before the evaluation data was inspected. The strategy file was frozen before the held-out run
+        (SHA-256 <code class="n">142f95a4…70d7fc8e</code>). Train was used as a sanity check only; no parameter was selected on any period.
+      </p>
+      <p class="intro">
+        A Turtle-style channel breakout run in <a href="https://www.freqtrade.io/">Freqtrade</a>, tested
+        on train, validation and one held-out period against buy-and-hold.
+      </p>
+      <dl class="spec">
+        <div><dt>Entry</dt><dd>4h close &gt; highest high of prior 120 bars (20&nbsp;d)</dd></div>
+        <div><dt>Exit</dt><dd>4h close &lt; lowest low of prior 60 bars (10&nbsp;d); −20 % stop</dd></div>
+        <div><dt>Fills</dt><dd>next bar open, closed bars only</dd></div>
+        <div><dt>Sizing</dt><dd>one position, fixed €1,000 notional, no leverage</dd></div>
+        <div><dt>Costs</dt><dd>0.5 % per side (0.40 % taker + 0.10 % slippage); stress 1.0 %</dd></div>
+        <div><dt>Data</dt><dd>Binance BTC/EUR OHLCV as a Kraken proxy</dd></div>
+        <div><dt>Periods</dt><dd>train 2020–22 · validation <time datetime="2023-01">2023-01</time> → <time datetime="2024-06">2024-06</time> · held-out <time datetime="2024-07">2024-07</time> → <time datetime="2026-09-20">2026-09-20</time></dd></div>
+        <div><dt>Parameters</dt><dd>20/10 from the literature, not fitted</dd></div>
+      </dl>
+
+      <div class="deviation" id="deviation">
+        <h3>Deviation from protocol</h3>
+        <ol class="timeline">
+          <li><i class="st" aria-hidden="true"></i><b>First run: failed K2</b></li>
+          <li><i class="st on" aria-hidden="true"></i><b>Second run: passed</b></li>
+        </ol>
+        <p>
+          The first held-out run used a compounding stake (<code>stake_amount: "unlimited"</code>) instead of the declared
+          fixed stake. It returned +32.25 % (closed trades; +32.22 % marked to market) with a 35.11 % drawdown and failed K2. After review flagged the mismatch,
+          every period was re-run with the fixed stake and no other change. The held-out window has therefore been
+          evaluated twice, and the second run is the one that passes. Both are
+          <a href="https://github.com/sebastianspicker/schrodingers-quant/tree/main/research/experiments/H1/superseded-compounding">published</a>.
+        </p>
+      </div>
+
+      <h3 id="checks-title">Checks</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="checks-title">
+        <table class="data checks">
+          <thead><tr><th scope="col">Check</th><th scope="col">Scope</th><th scope="col">Result</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Freqtrade <code>lookahead-analysis</code></th><td>train + validation</td><td>no bias, 20/20 signals</td></tr>
+            <tr><th scope="row">Freqtrade <code>recursive-analysis</code></th><td>startup 121 … 1999 bars</td><td>no indicator variance</td></tr>
+            <tr><th scope="row">Binance vs Kraken, BTC/EUR 4h</th><td>last 719 Kraken bars</td><td>return corr. 0.985, median |Δclose| 1.06 bp</td></tr>
+            <tr><th scope="row">Sensitivity, 10/5 and 55/20 channels</th><td>train + validation</td><td>reported, not used to select</td></tr>
+            <tr><th scope="row">Unit tests (signal arithmetic, no lookahead by truncation, frozen file hash, decision metrics)</th><td><code>tests/</code>, every CI run, no Docker</td><td>pass</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="limitations" class="wrap" aria-labelledby="limitations-title">
+      <h2 id="limitations-title">Limitations</h2>
+      <ol class="limits">
+        <li><b>Low power.</b> 14 held-out trades cannot separate a small edge from noise; the mean-trade t-statistic is about <span data-check="heldout-base:trade_t">0.7</span>.</li>
+        <li><b>Reused held-out data.</b> The held-out window was evaluated twice (see above). It is spent; new evidence must come from data after <time datetime="2026-09-24">2026-09-24</time>.</li>
+        <li><b>Selection with hindsight.</b> The hypothesis was written by an AI model whose training covers crypto prices up to mid-2026. Choosing a trend follower for this market may itself be informed by the test period. Only the 20/10 channel lengths come from the literature.</li>
+        <li><b>One asset, one path.</b> A single pair and a single price history. ETH/EUR was run as a robustness check on train + validation only.</li>
+        <li><b>Execution is modelled, not observed.</b> Fills at next bar open with a flat cost per side; no order-book depth, partial fills or outages. The proxy check covers prices, not fills.</li>
+        <li><b>Benchmark choice.</b> Buy-and-hold at 100 % exposure is a weak comparison for a strategy that is in cash about 60 % of the time. The exposure-matched benchmarks under <a href="#assessment">Assessment</a> were added after the fact (<time datetime="2026-10-08">2026-10-08</time>), not predeclared; on the held-out run, about 15 % of random timings at equal exposure did at least as well.</li>
+      </ol>
+      <p class="intro">
+        Next: forward paper trading on the target VPS, judged by criteria fixed in advance
+        (<a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/docs/forward-test.md">forward test protocol</a>:
+        signal fidelity, realized costs, a drawdown stop, and 30 closed trades before any performance judgement), then a €10
+        live execution test to measure real fills and fees. Neither has started. Full details are in the
+        <a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/research/experiments/H1/record.md">experiment record</a> and
+        <a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/docs/adr/0005-h1-go-after-sizing-correction.md">ADR-0005</a>.
+      </p>
+    </section>
+
+    <section id="physics" class="wrap" aria-labelledby="physics-title">
       <h2 id="physics-title">Market structure and null models</h2>
-      <p>
+      <p class="intro">
         This section compares H1 with simulated markets preserving selected features of the data.
         It describes how the recorded result and forward protocol behave under those constructions.
         A favorable comparison does not establish an edge.
       </p>
-      <p class="no-js">
+      <p class="no-js box">
         The tables need JavaScript. The figures are in
         <a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/research/experiments/H1/physics.json">physics.json</a>.
       </p>
       <div class="needs-js">
-        <p class="note" id="physics-status">Loading the market-structure diagnostics…</p>
+        <p class="note box" id="physics-status">Loading the market-structure diagnostics…</p>
         <div id="physics-body" hidden>
-
-          <h3 id="physics-facts-title">What the market looks like</h3>
-          <p>
-            These are standard descriptive measures of the BTC/EUR 4h candles. They follow the period chosen under Results,
-            next to the full history.
-          </p>
-          <div class="table-scroll" tabindex="0" role="region" aria-labelledby="physics-facts-title">
-            <table class="stat-table">
-              <thead>
-                <tr>
-                  <th scope="col"><span class="visually-hidden">Measure</span></th>
-                  <th scope="col" class="num"><span data-p="facts-sel-head">Selected</span> <span class="range" data-p="facts-sel-span"></span></th>
-                  <th scope="col" class="num">Full history <span class="range" data-p="facts-full-span"></span></th>
-                </tr>
-              </thead>
-              <tbody id="physics-facts-body"></tbody>
-            </table>
+          <p class="run-shown">Run shown: <b data-run></b> · <a href="#results">change it under Results</a></p>
+          <div class="answers">
+            <div class="answer">
+              <h3>Would random markets with some of the same statistics produce this?</h3>
+              <p class="small">Share of paths with a return at least as high as H1's.</p>
+              <ul class="shares" id="answer-null"></ul>
+            </div>
+            <div class="answer">
+              <h3>How often would the forward test say GO under each model?</h3>
+              <p class="small">GO = passes the gates. One calibration; it does not follow the selector.</p>
+              <ul class="shares" id="answer-go"></ul>
+            </div>
           </div>
-          <p class="note">
-            Tail index: about 3 is the inverse-cubic law of equity returns; smaller means heavier tails, and BTC/EUR sits lower.
-            Autocorrelation at lag 1 is 4h and at lag 6 is 1 day.
-            Hurst exponent: near 0.5 is consistent with iid scaling over the fitted scales, but does not exclude drift or nonlinear predictability.
-            The shuffle range describes reordered versions of the same returns.
-            Permutation entropy: lower than its shuffle range means more ordinal structure.
-            MRW λ² measures how strongly volatility clusters across time scales.
-          </p>
-          <p class="note" data-p="facts-note"></p>
+          <div class="answers answers-3">
+            <div class="answer"><h3>Stop touched within 30 days</h3><p class="big" id="answer-stop">—</p><p class="small">Unconditional Brownian benchmark at held-out volatility, analytic.</p></div>
+            <div class="answer"><h3>Kelly fraction, 95 % interval</h3><p class="big" id="answer-kelly">—</p><p class="small">IID bootstrap of the run's trades, capped at 1.</p></div>
+            <div class="answer"><h3>Trials counted on this data</h3><p class="big" data-p="l-trials">—</p><p class="small">Deflated Sharpe score: <span data-p="l-dsr">—</span>. Missing or cross-period inputs leave it unavailable. With the five other superseded runs the count is 12 (<a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/research/experiments/H1/record.md#errata-added-2026-12-24">errata</a>).</p></div>
+          </div>
 
-          <h3 id="physics-null-title">Would random markets with the same statistics produce this?</h3>
-          <p>
-            Each model generated many random price paths. H1 was run on every path with the same rules and costs.
-            The shares below say how often each modeled market did at least as well as the recorded H1 result.
-            It follows the run chosen under Results.
-          </p>
-          <p class="note" id="physics-null-status" hidden></p>
-          <div id="physics-null-wrap">
-            <p class="note" data-p="null-observed"></p>
-            <div class="table-scroll" tabindex="0" role="region" aria-labelledby="physics-null-title">
+          <details>
+            <summary>Null models: full table and method</summary>
+            <h3 id="physics-null-title">Would random markets with some of the same statistics produce this? <span class="cap-sub" data-run></span></h3>
+            <p>
+              Each model generated many random price paths. H1 was run on every path with the same rules and costs.
+              The shares below say how often each modeled market did at least as well as the recorded H1 result.
+              It follows the chosen run.
+            </p>
+            <p class="note">GARCH-t paths are typically more volatile than the held-out window (median about 60 % a year against 46 %) and the validation window (55 % against 46 %), which widens their return range and raises their drawdowns; on train they are typically calmer (57 % against 72 %).</p>
+            <p class="note" id="physics-null-status" hidden></p>
+            <div id="physics-null-wrap">
+              <p class="note" data-p="null-observed"></p>
+              <div class="table-scroll" tabindex="0" role="region" aria-labelledby="physics-null-title">
+                <table class="stat-table">
+                  <thead>
+                    <tr>
+                      <th scope="col"><span class="visually-hidden">Model</span></th>
+                      <th scope="col" class="num">Return ≥ H1</th>
+                      <th scope="col" class="num">Drawdown ≤ H1</th>
+                      <th scope="col" class="num">Both</th>
+                      <th scope="col" class="num">Return <span class="range">(median, 5–95 %)</span></th>
+                      <th scope="col" class="num">Drawdown <span class="range">(median, 5–95 %)</span></th>
+                      <th scope="col" class="num">Trades <span class="range">(median)</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="physics-null-body"></tbody>
+                </table>
+              </div>
+              <p class="note">
+                Block shuffle: the same returns, order scrambled in blocks (5 days).
+                IAAFT: the same return distribution and approximately the same linear spectrum.
+                GBM: a random walk with the window's volatility.
+                GARCH-t: volatility clustering and heavy tails, with zero or historical mean log drift.
+                MRW: a multifractal volatility cascade, zero log drift.
+                A fixed stake can lose more than its notional, so synthetic paths show returns below −100 % and drawdowns above 100 %.
+                Cooldown, StoplossGuard and MaxDrawdown are replayed. MaxDrawdown uses the cumulative trade-return-ratio drop, not account-equity drawdown; it can also lock after signal exits.
+              </p>
+              <p class="note" data-p="null-note"></p>
+            </div>
+          </details>
+
+          <details>
+            <summary>Forward test calibration: GO, F3, P1, P2</summary>
+            <h3 id="physics-calib-title">How often would the forward test say GO under each model?</h3>
+            <p>
+              The forward protocol was predeclared. Here its performance gates are evaluated on simulated markets.
+              These are model-conditioned pass rates. Zero log drift does not imply zero expected price return,
+              and these models do not establish a statistical false-positive rate.
+            </p>
+            <dl class="defs">
+              <div><dt>GO</dt><dd>passes the gates</dd></div>
+              <div><dt>F3</dt><dd>drawdown stop at 31.31 %</dd></div>
+              <div><dt>P1</dt><dd>net return above 0</dd></div>
+              <div><dt>P2</dt><dd>drawdown at most 0.6 × buy-and-hold's over the same window</dd></div>
+            </dl>
+            <p class="note" data-p="calib-protocol"></p>
+            <div class="table-scroll" tabindex="0" role="region" aria-labelledby="physics-calib-title">
               <table class="stat-table">
                 <thead>
                   <tr>
                     <th scope="col"><span class="visually-hidden">Model</span></th>
-                    <th scope="col" class="num">Return ≥ H1</th>
-                    <th scope="col" class="num">Drawdown ≤ H1</th>
-                    <th scope="col" class="num">Both</th>
-                    <th scope="col" class="num">Return <span class="range">(median, 5–95 %)</span></th>
-                    <th scope="col" class="num">Drawdown <span class="range">(median, 5–95 %)</span></th>
-                    <th scope="col" class="num">Trades <span class="range">(median)</span></th>
+                    <th scope="col" class="num">GO</th>
+                    <th scope="col" class="num">Complete before F3</th>
+                    <th scope="col" class="num">Years among completers <span class="range">(median, 5–95 %)</span></th>
+                    <th scope="col" class="num">Trades a year, ignoring F3 <span class="range">(median, 5–95 %)</span></th>
+                    <th scope="col" class="num">Stopped by F3</th>
+                    <th scope="col" class="num">Pass P1</th>
+                    <th scope="col" class="num">Pass P2</th>
                   </tr>
                 </thead>
-                <tbody id="physics-null-body"></tbody>
+                <tbody id="physics-calib-body"></tbody>
+              </table>
+            </div>
+            <p class="note" data-p="calib-note"></p>
+          </details>
+
+          <details>
+            <summary>What the market looks like</summary>
+            <h3 id="physics-facts-title">What the market looks like</h3>
+            <p>
+              These are standard descriptive measures of the BTC/EUR 4h candles. They follow the chosen period,
+              next to the full history.
+            </p>
+            <div class="table-scroll" tabindex="0" role="region" aria-labelledby="physics-facts-title">
+              <table class="stat-table">
+                <thead>
+                  <tr>
+                    <th scope="col"><span class="visually-hidden">Measure</span></th>
+                    <th scope="col" class="num"><span data-p="facts-sel-head">Selected</span> <span class="range" data-p="facts-sel-span"></span></th>
+                    <th scope="col" class="num">Full history <span class="range" data-p="facts-full-span"></span></th>
+                  </tr>
+                </thead>
+                <tbody id="physics-facts-body"></tbody>
               </table>
             </div>
             <p class="note">
-              Block shuffle: the same returns, order scrambled in blocks (5 days).
-              IAAFT: the same return distribution and approximately the same linear spectrum.
-              GBM: a random walk with the window's volatility.
-              GARCH-t: volatility clustering and heavy tails, with zero or historical mean log drift.
-              MRW: a multifractal volatility cascade, zero log drift.
-              A fixed stake can lose more than its notional, so synthetic paths show returns below −100 % and drawdowns above 100 %.
-              Cooldown, StoplossGuard and MaxDrawdown are replayed. MaxDrawdown uses the cumulative trade-return-ratio drop, not account-equity drawdown; it can also lock after signal exits.
+              Tail index: about 3 is the inverse-cubic law of equity returns; smaller means heavier tails, and BTC/EUR sits lower.
+              Autocorrelation at lag 1 is 4h and at lag 6 is 1 day.
+              Hurst exponent: near 0.5 is consistent with iid scaling over the fitted scales, but does not exclude drift or nonlinear predictability.
+              The shuffle range describes reordered versions of the same returns.
+              Permutation entropy: lower than its shuffle range means more ordinal structure.
+              MRW λ² measures how strongly volatility clusters across time scales.
             </p>
-            <p class="note" data-p="null-note"></p>
-          </div>
+            <p class="note" data-p="facts-note"></p>
+          </details>
 
-          <h3 id="physics-calib-title">How often would the forward test say GO under each model?</h3>
-          <p>
-            The forward protocol was predeclared. Here its performance gates are evaluated on simulated markets.
-            These are model-conditioned pass rates. Zero log drift does not imply zero expected price return,
-            and these models do not establish a statistical false-positive rate.
-          </p>
-          <p class="note" data-p="calib-protocol"></p>
-          <div class="table-scroll" tabindex="0" role="region" aria-labelledby="physics-calib-title">
-            <table class="stat-table">
-              <thead>
-                <tr>
-                  <th scope="col"><span class="visually-hidden">Model</span></th>
-                  <th scope="col" class="num">Complete before F3</th>
-                  <th scope="col" class="num">Years among completers <span class="range">(median, 5–95 %)</span></th>
-                  <th scope="col" class="num">Trades a year, ignoring F3 <span class="range">(median, 5–95 %)</span></th>
-                  <th scope="col" class="num">Stopped by F3</th>
-                  <th scope="col" class="num">Pass P1</th>
-                  <th scope="col" class="num">Pass P2</th>
-                  <th scope="col" class="num">GO</th>
-                </tr>
-              </thead>
-              <tbody id="physics-calib-body"></tbody>
-            </table>
-          </div>
-          <p class="note" data-p="calib-note"></p>
+          <details>
+            <summary>The stop as a first-passage problem</summary>
+            <h3 id="physics-fp-title">The stop as a first-passage problem</h3>
+            <p>
+              A −20 % stop is a barrier. This constant-volatility, zero-log-drift benchmark
+              compares the continuous analytic and Brownian-bridge estimates with 4h closes. It does not condition on H1 entries or channel exits.
+            </p>
+            <div class="table-scroll" tabindex="0" role="region" aria-labelledby="physics-fp-title">
+              <table class="stat-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Holding time</th>
+                    <th scope="col" class="num">Analytic</th>
+                    <th scope="col" class="num">4h closes</th>
+                    <th scope="col" class="num">Bridge</th>
+                  </tr>
+                </thead>
+                <tbody id="physics-fp-body"></tbody>
+              </table>
+            </div>
+            <p class="note" data-p="fp-note"></p>
+          </details>
 
-          <h3 id="physics-fp-title">The stop as a first-passage problem</h3>
-          <p>
-            A −20 % stop is a barrier. This constant-volatility, zero-log-drift benchmark
-            compares the continuous analytic and Brownian-bridge estimates with 4h closes. It does not condition on H1 entries or channel exits.
-          </p>
-          <div class="table-scroll" tabindex="0" role="region" aria-labelledby="physics-fp-title">
-            <table class="stat-table">
-              <thead>
-                <tr>
-                  <th scope="col">Holding time</th>
-                  <th scope="col" class="num">Analytic</th>
-                  <th scope="col" class="num">4h closes</th>
-                  <th scope="col" class="num">Bridge</th>
-                </tr>
-              </thead>
-              <tbody id="physics-fp-body"></tbody>
-            </table>
-          </div>
-          <p class="note" data-p="fp-note"></p>
-
-          <h3 id="physics-growth-title">Growth and sizing</h3>
-          <p>
-            The empirical mean trade and mean log growth use different units. Volatility drag is
-            log(1 + mean return) minus mean log growth; it is zero for constant returns. The figures follow the selected run.
-          </p>
-          <div class="stats" id="physics-growth">
-            <table class="stat-table">
-              <caption>Per trade <span data-p="growth-run"></span></caption>
-              <tbody>
-                <tr><th scope="row">Arithmetic mean per trade</th><td class="num" data-p="g-mean">—</td></tr>
-                <tr><th scope="row">Mean log growth per trade</th><td class="num" data-p="g-time">—</td></tr>
-                <tr><th scope="row">Volatility drag</th><td class="num" data-p="g-drag">—</td></tr>
-                <tr><th scope="row">Kelly fraction, capped at 1</th><td class="num" data-p="g-kelly">—</td></tr>
-                <tr><th scope="row">Kelly fraction, wider search (cap 5)</th><td class="num" data-p="g-kelly-un">—</td></tr>
-                <tr><th scope="row">Kelly fraction, IID bootstrap 95 % interval</th><td class="num" data-p="g-kelly-ci">—</td></tr>
-                <tr><th scope="row">Resamples with Kelly fraction at zero</th><td class="num" data-p="g-zero">—</td></tr>
-                <tr><th scope="row">Growth per trade at 25, 50, 75, 100 % of the stake</th><td class="num" data-p="g-fractions">—</td></tr>
-              </tbody>
-            </table>
-            <table class="stat-table">
-              <caption>Daily marks</caption>
-              <tbody>
-                <tr><th scope="row">Annualised mean</th><td class="num" data-p="d-mean">—</td></tr>
-                <tr><th scope="row">Annualised log growth</th><td class="num" data-p="d-growth">—</td></tr>
-                <tr><th scope="row">Volatility drag</th><td class="num" data-p="d-drag">—</td></tr>
-                <tr><th scope="row">Years</th><td class="num" data-p="d-years">—</td></tr>
-              </tbody>
-            </table>
-            <div class="wide">
+          <details>
+            <summary>Growth and sizing</summary>
+            <h3 id="physics-growth-title">Growth and sizing</h3>
+            <p>
+              The empirical mean trade and mean log growth use different units. Volatility drag is
+              log(1 + mean return) minus mean log growth; it is zero for constant returns. The figures follow the selected run.
+            </p>
+            <div id="physics-growth">
+              <div class="stats">
+                <table class="stat-table">
+                  <caption>Per trade <span class="cap-sub" data-p="growth-run"></span></caption>
+                  <tbody>
+                    <tr><th scope="row">Arithmetic mean per trade</th><td class="num" data-p="g-mean">—</td></tr>
+                    <tr><th scope="row">Mean log growth per trade</th><td class="num" data-p="g-time">—</td></tr>
+                    <tr><th scope="row">Volatility drag</th><td class="num" data-p="g-drag">—</td></tr>
+                    <tr><th scope="row">Kelly fraction, capped at 1</th><td class="num" data-p="g-kelly">—</td></tr>
+                    <tr><th scope="row">Kelly fraction, wider search (cap 5)</th><td class="num" data-p="g-kelly-un">—</td></tr>
+                    <tr><th scope="row">Kelly fraction, IID bootstrap 95 % interval</th><td class="num" data-p="g-kelly-ci">—</td></tr>
+                    <tr><th scope="row">Resamples with Kelly fraction at zero</th><td class="num" data-p="g-zero">—</td></tr>
+                    <tr><th scope="row">Growth per trade at 25, 50, 75, 100 % of the stake</th><td class="num" data-p="g-fractions">—</td></tr>
+                  </tbody>
+                </table>
+                <table class="stat-table">
+                  <caption>Daily marks <span class="cap-sub" data-run></span></caption>
+                  <tbody>
+                    <tr><th scope="row">Annualised mean</th><td class="num" data-p="d-mean">—</td></tr>
+                    <tr><th scope="row">Annualised log growth</th><td class="num" data-p="d-growth">—</td></tr>
+                    <tr><th scope="row">Volatility drag</th><td class="num" data-p="d-drag">—</td></tr>
+                    <tr><th scope="row">Years</th><td class="num" data-p="d-years">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
               <div class="table-scroll" tabindex="0" role="region" aria-labelledby="physics-frontier-caption">
                 <table class="stat-table">
-                  <caption id="physics-frontier-caption">Synthetic daily P&L compounding fractions</caption>
+                  <caption id="physics-frontier-caption">Synthetic daily P&amp;L compounding fractions <span class="cap-sub" data-run></span></caption>
                   <thead>
                     <tr>
                       <th scope="col">Fraction</th>
@@ -413,31 +633,34 @@
                   <tbody id="physics-frontier-body"></tbody>
                 </table>
               </div>
+              <p class="note">The frontier synthetically compounds daily fixed-notional P&amp;L. It is not a replay with stakes resized only at trade entries; new fills and rebalancing costs are not modeled.</p>
+              <p class="note" data-p="growth-note"></p>
             </div>
-            <p class="note">The frontier synthetically compounds daily fixed-notional P&amp;L. It is not a replay with stakes resized only at trade entries; new fills and rebalancing costs are not modeled.</p>
-            <p class="note" data-p="growth-note"></p>
-          </div>
+          </details>
 
-          <h3 id="physics-ledger-title">How many times was the data looked at?</h3>
-          <p>
-            Every variant tried on this data is a trial, and the best of many trials looks better than a typical one.
-            A deflated Sharpe adjustment needs comparable trial results. Missing or cross-period inputs leave it unavailable.
-          </p>
-          <table class="stat-table">
-            <tbody>
-              <tr><th scope="row">Trials counted</th><td class="num" data-p="l-trials">—</td></tr>
-              <tr><th scope="row">Observed Sharpe ratio, annualised</th><td class="num" data-p="l-sharpe">—</td></tr>
-              <tr><th scope="row">Expected maximum Sharpe ratio of that many unrelated trials, annualised</th><td class="num" data-p="l-emax">—</td></tr>
-              <tr><th scope="row">Deflated Sharpe score</th><td class="num" data-p="l-dsr">—</td></tr>
-            </tbody>
-          </table>
-          <ul class="ledger" id="physics-ledger-list" aria-label="Trials in the ledger"></ul>
-          <p class="note" data-p="ledger-note"></p>
+          <details>
+            <summary>How many times was the data looked at?</summary>
+            <h3 id="physics-ledger-title">How many times was the data looked at? <span class="cap-sub">Held-out, 0.5 % per side; does not follow the selector</span></h3>
+            <p>
+              Every variant tried on this data is a trial, and the best of many trials looks better than a typical one.
+              A deflated Sharpe adjustment needs comparable trial results. Missing or cross-period inputs leave it unavailable.
+            </p>
+            <table class="stat-table">
+              <tbody>
+                <tr><th scope="row">Trials counted</th><td class="num" data-p="l-trials">—</td></tr>
+                <tr><th scope="row">Observed Sharpe ratio, annualised</th><td class="num" data-p="l-sharpe">—</td></tr>
+                <tr><th scope="row">Expected maximum Sharpe ratio of that many unrelated trials, annualised</th><td class="num" data-p="l-emax">—</td></tr>
+                <tr><th scope="row">Deflated Sharpe score</th><td class="num" data-p="l-dsr">—</td></tr>
+              </tbody>
+            </table>
+            <ul class="ledger" id="physics-ledger-list" aria-label="Trials in the ledger"></ul>
+            <p class="note" data-p="ledger-note"></p>
+          </details>
         </div>
       </div>
 
       <h3>What this can and cannot show</h3>
-      <p>
+      <p class="intro">
         These diagnostics sharpen the null hypothesis and calibrate the forward test. None of them is evidence of an edge.
         The held-out window was inspected before they were added, so they are descriptive.
         Only the forward test is confirmatory.
@@ -449,91 +672,14 @@
       </p>
     </section>
 
-    <section id="protocol" aria-labelledby="protocol-title">
-      <h2 id="protocol-title">Protocol</h2>
-      <p>
-        Rules, periods, costs and pass criteria were fixed in
-        <a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/research/hypotheses/H1.md">research/hypotheses/H1.md</a>
-        before the evaluation data was inspected. The strategy file was frozen before the held-out run
-        (SHA-256 <code>142f95a4…70d7fc8e</code>). Train was used as a sanity check only; no parameter was selected on any period.
-      </p>
-
-      <h3>Decision rule: all four must pass</h3>
-      <div class="table-scroll">
-        <table class="data criteria">
-          <thead>
-            <tr><th scope="col">ID</th><th scope="col">Criterion</th><th scope="col" class="num">Threshold</th><th scope="col" class="num">Result</th><th scope="col" class="num">Margin</th><th scope="col">Outcome</th></tr>
-          </thead>
-          <tbody>
-            <tr><th scope="row">K1</th><td>Held-out net return, 0.5 %/side</td><td class="num">&gt; 0</td><td class="num" data-check="heldout-base:net_return_pct">+39.81 %</td><td class="num" data-check="heldout-base:net_return_pct">39.81 pp</td><td>pass</td></tr>
-            <tr><th scope="row">K2</th><td>Held-out max DD ≤ 0.6 × buy-and-hold max DD (<span data-check="heldout-base:buy_hold_max_drawdown_pct">52.18 %</span>)</td><td class="num" data-check="heldout-base:k2_limit">≤ 31.31 %</td><td class="num" data-check="heldout-base:mtm_max_drawdown_pct">30.37 %</td><td class="num tight" data-check="heldout-base:k2_margin">0.94 pp</td><td>pass</td></tr>
-            <tr><th scope="row">K3</th><td>Held-out net return, 1.0 %/side</td><td class="num">&gt; 0</td><td class="num" data-check="heldout-stress:net_return_pct">+25.55 %</td><td class="num" data-check="heldout-stress:net_return_pct">25.55 pp</td><td>pass</td></tr>
-            <tr><th scope="row">K4</th><td>Validation net return, 0.5 %/side</td><td class="num">&gt; 0</td><td class="num" data-check="validation-base:net_return_pct">+67.20 %</td><td class="num" data-check="validation-base:net_return_pct">67.20 pp</td><td>pass</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="note">
-        K1, K3 and K4 only require a positive return; they do not test against the benchmark or against zero with
-        any significance level. K2 is the binding criterion.
-      </p>
-
-      <h3>Deviation from protocol</h3>
-      <p>
-        The first held-out run used a compounding stake (<code>stake_amount: "unlimited"</code>) instead of the declared
-        fixed stake. It returned +32.25 % with a 35.11 % drawdown and failed K2. After review flagged the mismatch,
-        every period was re-run with the fixed stake and no other change. The held-out window has therefore been
-        evaluated twice, and the second run is the one that passes. Both are
-        <a href="https://github.com/sebastianspicker/schrodingers-quant/tree/main/research/experiments/H1/superseded-compounding">published</a>.
-      </p>
-
-      <h3>Checks</h3>
-      <div class="table-scroll">
-        <table class="data">
-          <thead><tr><th scope="col">Check</th><th scope="col">Scope</th><th scope="col">Result</th></tr></thead>
-          <tbody>
-            <tr><td>Freqtrade <code>lookahead-analysis</code></td><td>train + validation</td><td>no bias, 20/20 signals</td></tr>
-            <tr><td>Freqtrade <code>recursive-analysis</code></td><td>startup 121 … 1999 bars</td><td>no indicator variance</td></tr>
-            <tr><td>Binance vs Kraken, BTC/EUR 4h</td><td>last 719 Kraken bars</td><td>return corr. 0.985, median |Δclose| 1.06 bp</td></tr>
-            <tr><td>Sensitivity, 10/5 and 55/20 channels</td><td>train + validation</td><td>reported, not used to select</td></tr>
-            <tr><td>Unit tests (signal arithmetic, no lookahead by truncation, frozen file hash, decision metrics)</td><td><code>tests/</code>, every CI run, no Docker</td><td>pass</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="limitations" aria-labelledby="limitations-title">
-      <h2 id="limitations-title">Limitations</h2>
-      <ol class="limits">
-        <li><b>Low power.</b> 14 held-out trades cannot separate a small edge from noise; the mean-trade t-statistic is about <span data-check="heldout-base:trade_t">0.7</span>.</li>
-        <li><b>Reused held-out data.</b> The held-out window was evaluated twice (see above). It is spent; new evidence must come from data after 2026-09-24.</li>
-        <li><b>Selection with hindsight.</b> The hypothesis was written by an AI model whose training covers crypto prices up to mid-2026. Choosing a trend follower for this market may itself be informed by the test period. Only the 20/10 channel lengths come from the literature.</li>
-        <li><b>One asset, one path.</b> A single pair and a single price history. ETH/EUR was run as a robustness check on train + validation only.</li>
-        <li><b>Execution is modelled, not observed.</b> Fills at next bar open with a flat cost per side; no order-book depth, partial fills or outages. The proxy check covers prices, not fills.</li>
-        <li><b>Benchmark choice.</b> Buy-and-hold at 100 % exposure is a weak comparison for a strategy that is in cash about 60 % of the time. The exposure-matched benchmarks under <a href="#assessment">Assessment</a> were added after the fact (2026-10-08), not predeclared; on the held-out run, about 15 % of random timings at equal exposure did at least as well.</li>
-      </ol>
-      <p>
-        Next: forward paper trading on the target VPS, judged by criteria fixed in advance
-        (<a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/docs/forward-test.md">forward test protocol</a>:
-        signal fidelity, realized costs, a drawdown stop, and 30 closed trades before any performance judgement), then a €10
-        live execution test to measure real fills and fees. Neither has started. Full details are in the
-        <a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/research/experiments/H1/record.md">experiment record</a> and
-        <a href="https://github.com/sebastianspicker/schrodingers-quant/blob/main/docs/adr/0005-h1-go-after-sizing-correction.md">ADR-0005</a>.
-      </p>
-    </section>
-
-    <section id="system" aria-labelledby="system-title">
+    <section id="system" class="wrap" aria-labelledby="system-title">
       <h2 id="system-title">System</h2>
-      <p>
-        Take the record into your own research:
-        <a href="desk/report.md" download>trader report</a>,
-        <a href="desk/monthly-returns.csv" download>monthly returns CSV</a>, and
-        <a href="desk/report.json" download>analysis JSON</a>.
-        Includes cash-allocation scenarios, time underwater and winner concentration.
-        Run <code>make desk ARGS="--monthly-cost-eur 10"</code> locally with your own
-        hosting cost to assess the economics. Scenarios are retrospective; daily
-        drawdown estimates do not replace the recorded 4h measurements.
-      </p>
-      <p>
+      <ul class="states" aria-label="Tracked configuration">
+        <li><i class="st" aria-hidden="true"></i>Orders <b>dry-run</b></li>
+        <li><i class="st" aria-hidden="true"></i>Bot <b>stopped</b></li>
+        <li><i class="st" aria-hidden="true"></i>Exchange credentials <b>none</b></li>
+      </ul>
+      <p class="intro">
         Freqtrade 2026.8, pinned by image digest, is the only component that places orders. The tracked
         configuration is spot, dry-run, without exchange credentials, and starts in <code>stopped</code>.
         Target host: Debian 13, 2 vCPU, 3 GB RAM.
@@ -574,18 +720,33 @@
         <li>The optional Jev model filter can only block new entries, fails closed, and has no credentials. It has no provider yet.</li>
         <li>systemd timers for restic backups and a dead-man's-switch health ping; restores come back <code>stopped</code>.</li>
       </ul>
+      <p class="intro">
+        <a href="https://github.com/sebastianspicker/schrodingers-quant/tree/main/docs">Runbooks and documentation</a>
+      </p>
+      <h3>Test your own rule the same way</h3>
+      <p class="intro">
+        Take the record into your own research:
+        <a href="desk/report.md" download>trader report</a>,
+        <a href="desk/monthly-returns.csv" download>monthly returns CSV</a>, and
+        <a href="desk/report.json" download>analysis JSON</a>.
+        Includes cash-allocation scenarios, time underwater and winner concentration.
+        Run <code class="words"><span class="n">make</span> <span class="n">desk</span> <span class="n">ARGS="--monthly-cost-eur</span> <span class="n">10"</span></code> locally with your own
+        hosting cost to assess the economics. Scenarios are retrospective; daily
+        drawdown estimates do not replace the recorded 4h measurements.
+      </p>
     </section>
   </main>
 
   <footer class="wrap foot">
     <p>
-      Data: <code>research/experiments/H1/equity-curves.json</code>, rebuilt by <code>make research ARGS=equity-curves</code>.
+      Data: <code>research/experiments/H1/equity-curves.json</code>, the recorded runs of <time datetime="2026-09-24">2026-09-24</time>. Their raw backtest
+      exports are not in the repository, so this file cannot be rebuilt from it; <code class="n">make stats</code> rebuilds the assessment.
       Source: <a href="https://github.com/sebastianspicker/schrodingers-quant">github.com/sebastianspicker/schrodingers-quant</a>.
     </p>
     <p>Research code, not investment advice.</p>
   </footer>
 
-  <div class="tooltip" id="tooltip" role="status" hidden></div>
+  <div class="tooltip" id="tooltip" aria-hidden="true" hidden></div>
   <script src="assets/app.js" defer></script>
 </body>
 </html>

@@ -2,7 +2,8 @@
 Description=Schrödingers Quant health check (dead-man's-switch ping)
 Documentation=file:///opt/schrodingers-quant/ops/README.md
 After=schrodingers-quant.service
-OnFailure=sq-alert@%n.service
+# No OnFailure=: the script reports an unhealthy result to /fail itself, and if it
+# cannot, the missing ping raises the alarm.
 
 [Service]
 Type=oneshot

@@ -1,9 +1,13 @@
 [Unit]
 Description=Report %i's failure to the dead-man's-switch
 Documentation=file:///opt/schrodingers-quant/ops/README.md
+# No start limit: an alert that cannot be delivered is retried until it is.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
+Restart=on-failure
+RestartSec=60
 User=sq
 WorkingDirectory=/opt/schrodingers-quant
 EnvironmentFile=/etc/schrodingers-quant/ops.env

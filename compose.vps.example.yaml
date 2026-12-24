@@ -27,8 +27,8 @@
 #
 # The API port is published to 127.0.0.1 ONLY. It must never be published to
 # 0.0.0.0 or a public interface; reach it from an operator's machine with an
-# SSH tunnel: `ssh -L 8080:127.0.0.1:8080 sq@<vps-host>`, then browse or curl
-# `http://127.0.0.1:8080` locally. See ops/README.md.
+# SSH tunnel: `ssh -L 8080:127.0.0.1:8080 <your-sudo-user>@<vps-host>`, then
+# browse or curl `http://127.0.0.1:8080` locally. See ops/README.md.
 services:
   freqtrade:
     ports:

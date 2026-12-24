@@ -48,6 +48,15 @@ def _manifest_hash(manifest_path: Path | None) -> str | None:
     return sha256_file(manifest_path) if manifest_path and manifest_path.exists() else None
 
 
+def _input_hashes(config: Path, base_strategy_file: Path | None) -> dict:
+    """The config's hash (stake amount, protections switch, ...) and, for a
+    strategy that subclasses another file, that file's hash."""
+    hashes = {"config_sha256": sha256_file(config)}
+    if base_strategy_file is not None:
+        hashes["base_strategy_sha256"] = sha256_file(base_strategy_file)
+    return hashes
+
+
 def build_summary_provenance(
     strategy_stats: dict,
     *,
@@ -55,10 +64,12 @@ def build_summary_provenance(
     fee: float,
     strategy_file: Path,
     manifest_path: Path | None,
+    config: Path,
+    base_strategy_file: Path | None = None,
 ) -> dict:
     """The provenance block recorded alongside a backtest's summary metrics:
-    period, fee, timerange, pair, strategy identity and hash, image digest and
-    data manifest hash."""
+    period, fee, timerange, pair, strategy identity and hash, config hash, image
+    digest and data manifest hash."""
     return {
         "period": period,
         "fee": fee,
@@ -69,6 +80,7 @@ def build_summary_provenance(
         "strategy_name": strategy_stats["strategy_name"],
         "strategy_file": str(strategy_file),
         "strategy_file_sha256": sha256_file(strategy_file),
+        **_input_hashes(config, base_strategy_file),
         "image_digest": image_ref(),
         "data_manifest_sha256": _manifest_hash(manifest_path),
         "enable_protections": strategy_stats["enable_protections"],
@@ -77,13 +89,20 @@ def build_summary_provenance(
     }
 
 
-def build_mtm_provenance(*, strategy_file: Path, manifest_path: Path | None) -> dict:
+def build_mtm_provenance(
+    *,
+    strategy_file: Path,
+    manifest_path: Path | None,
+    config: Path,
+    base_strategy_file: Path | None = None,
+) -> dict:
     """The provenance block recorded alongside a mark-to-market summary:
-    image digest, strategy file hash and data manifest hash (no per-run
+    image digest, strategy file, config and data manifest hashes (no per-run
     timerange/fee; those are already in the mtm report's own fields)."""
     return {
         "image_digest": image_ref(),
         "strategy_file": str(strategy_file),
         "strategy_file_sha256": sha256_file(strategy_file),
+        **_input_hashes(config, base_strategy_file),
         "data_manifest_sha256": _manifest_hash(manifest_path),
     }

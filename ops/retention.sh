@@ -1,8 +1,7 @@
 #!/bin/sh
-# ops/retention.sh — bound disk usage on the VPS: prune dangling Docker
-# images, remove superseded freqtradeorg/freqtrade images and print journald
-# retention guidance. Safe by default: prints what
-# it would do and changes nothing unless --apply is given.
+# ops/retention.sh — bound disk usage on the VPS: remove superseded
+# freqtradeorg/freqtrade images and print journald retention guidance. Safe by
+# default: prints what it would do and changes nothing unless --apply is given.
 #
 # Usage: ops/retention.sh [--apply]
 #
@@ -12,7 +11,8 @@
 # image still used by a container is kept. The pinned digest is never removed;
 # if it cannot be read from compose.yaml (or is ambiguous), no such image is
 # removed. Images without a known digest are skipped. SQ_HOME overrides the
-# repo root.
+# repo root. Deliberately no `docker image prune`: an image pulled by digest has
+# no tag and counts as dangling, so it could remove the pinned one.
 #
 # OHLCV cache pruning under user_data/data was deliberately removed: the bot
 # container runs Freqtrade in trade mode only and does not mount or write to
@@ -51,14 +51,7 @@ log() {
 }
 
 if [ "$apply" = false ]; then
-    log "dry-run (default): pass --apply to actually delete/prune anything"
-fi
-
-if [ "$apply" = true ]; then
-    log "pruning dangling Docker images"
-    docker image prune -f --filter dangling=true
-else
-    log "[dry-run] would run: docker image prune -f --filter dangling=true"
+    log "dry-run (default): pass --apply to actually remove anything"
 fi
 
 # Superseded freqtradeorg/freqtrade images. The jev/tools/research services

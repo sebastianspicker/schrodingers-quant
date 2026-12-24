@@ -5,7 +5,6 @@ Description=Run sq-health.service every 5 minutes
 OnBootSec=5min
 OnActiveSec=1min
 OnUnitActiveSec=5min
-Persistent=true
 
 [Install]
 WantedBy=timers.target

@@ -100,6 +100,7 @@ def patch_health(monkeypatch, payload=None, error=None, disk=10.0):
         return payload
 
     monkeypatch.setattr(hp, "fetch_health", fake_fetch)
+    monkeypatch.setattr(hp, "fetch_candles", lambda *a: {"data_stop_ts": int(NOW - 60) * 1000})
     monkeypatch.setattr(hp, "disk_usage_percent", lambda path: disk)
 
 
@@ -181,6 +182,10 @@ def clean_env(monkeypatch):
         "HEALTH_TIMEOUT_SECONDS",
         "HEALTH_FORWARD_REPORT",
         "HEALTH_FORWARD_MAX_AGE_SECONDS",
+        "HEALTH_CANDLE_PAIR",
+        "HEALTH_CANDLE_MAX_AGE_SECONDS",
+        "HEALTH_BACKUP_STAMP",
+        "HEALTH_BACKUP_MAX_AGE_SECONDS",
     ):
         monkeypatch.delenv(name, raising=False)
 
